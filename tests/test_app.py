@@ -1,0 +1,57 @@
+import datetime as dt
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import app
+
+class Tests(unittest.TestCase):
+    def test_month_boundary(self):
+        self.assertTrue(app.cutoff(dt.datetime(2026,4,30,tzinfo=dt.timezone.utc)).startswith('2026-02-28'))
+    def test_pagination(self):
+        with patch.object(app,'api',side_effect=[{'emails':[1,2],'total_items':3},{'emails':[3],'total_items':3}]):
+            self.assertEqual(app.pages('x','emails'),[1,2,3])
+    def test_report_ranking_data(self):
+        def pages(path, field):
+            if field=='emails': return [{'email_address':'a@example.com','activity':[{'action':'click','url':'x','timestamp':'2026-01-01'},{'action':'click','url':'x','timestamp':'2026-01-02'}]}]
+            if field=='unsubscribes': return [{'email_address':'a@example.com'}]
+            return []
+        with patch.object(app,'api',return_value={}),patch.object(app,'pages',side_effect=pages):
+            p=app.report({'id':'1'})['people'][0]
+            self.assertEqual((p['clicks'],p['links'],p['excluded']),(2,1,True))
+    def test_sqlite_retention(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(app,'DB',Path(d)/'test.db'):
+            app.save_setting('templates',[{'name':'hello'}])
+            self.assertEqual(app.setting('templates'),[{'name':'hello'}])
+    def test_failed_initial_sync_not_marked_complete(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(app,'DB',Path(d)/'test.db'),patch.object(app,'api',return_value={'account_id':'a'}),patch.object(app,'pages',side_effect=ValueError('failure')):
+            app.sync()
+            self.assertFalse(app.setting('initial_complete',False))
+            self.assertFalse(app.STATE['running'])
+    def test_network_retry(self):
+        import io
+        import urllib.error
+        with patch.object(app, 'KEY', 'test-us1'), patch.object(app.time, 'sleep'), patch.object(app.urllib.request, 'urlopen', side_effect=[urllib.error.URLError('offline'), io.BytesIO(b'{"ok": true}')]) as request:
+            self.assertEqual(app.api(''), {'ok': True})
+            self.assertEqual(request.call_count, 2)
+
+    def test_parallel_failure_retains_other_campaigns_and_resumes(self):
+        import threading
+        barrier = threading.Barrier(3)
+        def first_report(c):
+            barrier.wait(timeout=5)  # All three workers must start concurrently.
+            if c['id'] == 'bad': raise TimeoutError()
+            return c
+        campaigns = [{'id': x} for x in ['a', 'bad', 'b']]
+        with tempfile.TemporaryDirectory() as d, patch.object(app, 'DB', Path(d)/'test.db'), patch.object(app, 'api', return_value={'account_id': 'a'}), patch.object(app, 'pages', return_value=campaigns):
+            with patch.object(app, 'report', side_effect=first_report): app.sync()
+            with app.connect() as db:
+                self.assertEqual({r[0] for r in db.execute('SELECT id FROM campaigns')}, {'a', 'b'})
+            self.assertFalse(app.setting('initial_complete', False))
+            self.assertIn('TimeoutError', app.STATE['message'])
+            with patch.object(app, 'report', side_effect=lambda c: c) as report:
+                app.sync()
+                self.assertEqual([call.args[0]['id'] for call in report.call_args_list], ['bad'])
+            self.assertTrue(app.setting('initial_complete'))
+
+if __name__=='__main__': unittest.main()

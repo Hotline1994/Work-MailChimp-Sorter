@@ -1,0 +1,25 @@
+# NEBA Campaign Insights
+Windows local application: Python serves the HTML UI on loopback; SQLite stores data in `data/campaigns.sqlite3` beside the program. No hosted backend. API key stays in memory and must be re-entered on restart. Mailchimp data stays locally until deleted (not encrypted at rest).
+
+## Run
+Put `Start-Mailchimp.bat`, `app.py`, and `index.html` in the same folder (extract ZIP downloads first). Install Python 3.12 or newer, then double-click `Start-Mailchimp.bat`. Alternatively, run `python app.py`. The default browser opens the local UI. Keep the console open; close it to stop. Enter a Mailchimp API key and click Sync campaigns. No additional runtime packages required.
+
+## Data location
+Campaigns and saved templates are stored in `data/campaigns.sqlite3` beside `app.py` (or beside the packaged EXE). The data folder is created automatically. Use a writable folder such as Documents, not Program Files. Close the app before moving or backing up the entire folder. Deleting the folder also deletes its data. The API key is never saved.
+
+If you used the earlier AppData version, close it first. Copy `%LOCALAPPDATA%\NEBA Campaign Insights\campaigns.sqlite3` into this program's `data` folder before launching. Do not overwrite an existing database: back it up first and choose which database to keep; this does not merge databases. The old AppData copy is left untouched. When upgrading, replace only program files and keep `data`.
+
+## Windows download/build
+Run the **Windows desktop build** GitHub Actions workflow and download its artifact; extract and run `NEBA-Campaign-Insights.exe`. This is a portable executable, not an installer. Builds are unsigned. To build yourself on Windows: `python -m pip install pyinstaller==6.11.1`, then `pyinstaller --noconfirm --onefile --name NEBA-Campaign-Insights --add-data "index.html;." app.py`. Windows execution must be validated on Windows.
+
+## Behavior
+- Initial sync imports all sent campaigns and their paginated reports, link statistics, recipient activity and campaign unsubscribes. Later syncs fetch campaigns sent within two calendar months. A selected old campaign can be refreshed independently. Successfully imported campaigns survive interrupted syncs. Three concurrent campaign workers save results independently as they finish. Network interruptions, timeouts, throttling and server errors receive up to five attempts. Failed campaigns do not discard successful ones. Retrying an incomplete initial import skips already saved campaigns; normal recent-campaign refreshes resume after the initial import completes.
+- Audience selector uses actual Mailchimp audience IDs/names, keeping Internal, External and Apollo.io separate.
+- Recipients ranked by total recorded click events; default top 10. Reports can include bot activity. No revenue tracking.
+- Weekly recorded events use Singapore time, Monday–Friday reporting with weekend events assigned to Friday. Raw timestamps remain unchanged.
+- Delivery Sankey shows sent → delivered/bounced. Opens and clicks are separate metrics because aggregate API statistics do not establish recipient-level flow intersections.
+- Templates support campaign, email, link and date placeholders. Outlook mailto drafts fill recipient, subject and body. Select the shared sender manually in new Outlook; configure Outlook as Windows default email app. Nothing is automatically sent. Campaign unsubscribe/bounce exclusions are not a substitute for checking current consent.
+- Delete local data removes imported reports and templates, and clears the in-memory key. It is not forensic secure erasure.
+
+## Tests
+`python -m unittest discover -s tests -v`. Live Mailchimp verification requires a real key entered locally; no credentials belong in source control.
