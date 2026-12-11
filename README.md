@@ -17,7 +17,7 @@ Run the **Windows desktop build** GitHub Actions workflow and download its artif
 - Audience selector uses actual Mailchimp audience IDs/names, keeping Internal, External and Apollo.io separate.
 - Recipients ranked by total recorded click events; default top 10. Reports can include bot activity. No revenue tracking.
 - Weekly recorded events use Singapore time, Monday–Friday reporting with weekend events assigned to Friday. Raw timestamps remain unchanged.
-- Delivery Sankey shows sent → delivered/bounced. Opens and clicks are separate metrics because aggregate API statistics do not establish recipient-level flow intersections.
+- Campaign reports include an interactive recipient-level Sankey: recorded bounces, no recorded bounce, recorded/no recorded opens, and clicked/no recorded clicks. Missing records and differences against report totals appear in the coverage panel. No recorded bounce is not proof of delivery. Select a flow or a ranked link bar to filter recipients, including zero-click recipients; eligibility exclusions still apply. Link bars switch between total clicks and unique clickers. Use All campaigns to return to the newest-first overview.
 - Templates support campaign, email, link and date placeholders. Outlook mailto drafts fill recipient, subject and body. Select the shared sender manually in new Outlook; configure Outlook as Windows default email app. Nothing is automatically sent. Campaign unsubscribe/bounce exclusions are not a substitute for checking current consent.
 - Delete local data removes imported reports and templates, and clears the in-memory key. It is not forensic secure erasure.
 
