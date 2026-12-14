@@ -53,25 +53,34 @@ def api(path, params=None):
             raise ValueError(f'Connection failed after 5 attempts ({type(reason).__name__}). Check your connection and retry.') from None
     raise ValueError('Mailchimp is unavailable')
 
+def required_field(record, field, context, expected=str):
+    if not isinstance(record, dict) or field not in record:
+        raise ValueError(f'Mailchimp response mismatch in {context}: missing "{field}". This is a response parsing issue, not an invalid API key message.')
+    value = record[field]
+    if not isinstance(value, expected) or (expected is str and not value):
+        raise ValueError(f'Mailchimp response mismatch in {context}: invalid "{field}".')
+    return value
+
 def pages(path, field, **params):
     result = []
     while True:
         data = api(path, dict(params, count=1000, offset=len(result)))
-        batch = data.get(field, [])
+        batch = required_field(data, field, 'paginated ' + field, list)
         result.extend(batch)
         if not batch or len(result) >= data.get('total_items', len(result)): return result
 
 def report(c):
-    cid = urllib.parse.quote(c['id'], safe='')
+    cid = urllib.parse.quote(required_field(c, 'id', 'campaign details'), safe='')
     r = api('reports/' + cid)
     activity = pages('reports/' + cid + '/email-activity', 'emails')
     links = pages('reports/' + cid + '/click-details', 'urls_clicked')
-    unsub = {x['email_address'].lower() for x in pages('reports/' + cid + '/unsubscribed', 'unsubscribes')}
+    unsub = {required_field(x, 'email_address', 'campaign unsubscribes').lower() for x in pages('reports/' + cid + '/unsubscribed', 'unsubscribes')}
     people = []
     for p in activity:
-        events = p.get('activity', [])
+        email = required_field(p, 'email_address', 'recipient activity')
+        events = required_field(p, 'activity', 'recipient activity', list)
         clicks = [e for e in events if e.get('action') == 'click']
-        people.append({'email': p['email_address'], 'clicks': len(clicks), 'links': len({e.get('url') for e in clicks}), 'latest': max((e.get('timestamp', '') for e in clicks), default=''), 'events': events, 'excluded': p['email_address'].lower() in unsub or any(e.get('action') == 'bounce' for e in events)})
+        people.append({'email': email, 'clicks': len(clicks), 'links': len({e.get('url') for e in clicks}), 'latest': max((e.get('timestamp', '') for e in clicks), default=''), 'events': events, 'excluded': email.lower() in unsub or any(e.get('action') == 'bounce' for e in events)})
     return {'id': c['id'], 'title': c.get('settings', {}).get('title') or r.get('campaign_title', ''), 'subject': c.get('settings', {}).get('subject_line', ''), 'audience': r.get('list_name') or c.get('recipients', {}).get('list_name', 'Unknown'), 'audience_id': c.get('recipients', {}).get('list_id', ''), 'sent': c.get('send_time', ''), 'report': r, 'people': people, 'links': links, 'synced': dt.datetime.now(dt.timezone.utc).isoformat()}
 
 def cutoff(now=None):
@@ -84,6 +93,11 @@ def error_message(error):
     # Never expose raw network exception text, headers, or response bodies.
     if isinstance(error, ValueError):
         return str(error)
+    if isinstance(error, KeyError):
+        field = error.args[0] if error.args else ''
+        if field in {'id', 'account_id', 'email_address', 'activity'}:
+            return f'Mailchimp response is missing the required field "{field}".'
+        return 'Unexpected response structure (KeyError). No response values were logged.'
     if isinstance(error, sqlite3.Error):
         return 'Local database write failed. Check free disk space and folder permissions.'
     return f'Sync interrupted ({type(error).__name__}).'
@@ -92,7 +106,7 @@ def sync(selected=None):
     if not LOCK.acquire(False): return
     STATE.update(running=True, message='Connecting to Mailchimp…', total=0, completed=0, failed=0, active=[], failures=[])
     try:
-        account = api('')['account_id']
+        account = required_field(api(''), 'account_id', 'account information')
         previous = setting('account')
         if previous and previous != account: raise ValueError('This database belongs to another account. Delete local data before switching accounts.')
         save_setting('account', account)
@@ -102,6 +116,8 @@ def sync(selected=None):
             params = {'status': 'sent'}
             if setting('initial_complete'): params['since_send_time'] = cutoff()
             campaigns = pages('campaigns', 'campaigns', **params)
+        for campaign in campaigns:
+            required_field(campaign, 'id', 'campaign listing')
         # Resume incomplete initial imports at campaign boundaries. Recent sends
         # are refreshed again once the initial import has completed.
         if not selected and not setting('initial_complete'):

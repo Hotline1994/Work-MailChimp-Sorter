@@ -75,4 +75,24 @@ class Tests(unittest.TestCase):
             finally:
                 server.shutdown();server.server_close();thread.join()
 
+    def test_missing_account_field_is_actionable_and_not_completed(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(app, 'DB', Path(d)/'test.db'), patch.object(app, 'api', return_value={}):
+            app.sync()
+            self.assertIn('account information: missing "account_id"', app.STATE['message'])
+            self.assertFalse(app.setting('initial_complete', False))
+            self.assertIsNone(app.setting('account'))
+
+    def test_missing_recipient_email_is_not_silently_discarded(self):
+        with patch.object(app,'api',return_value={}), patch.object(app,'pages',side_effect=[[{'activity':[]}],[],[]]):
+            with self.assertRaisesRegex(ValueError, 'recipient activity: missing "email_address"'):
+                app.report({'id':'c'})
+
+    def test_missing_page_collection_is_not_an_empty_success(self):
+        with patch.object(app,'api',return_value={'total_items':10}):
+            with self.assertRaisesRegex(ValueError, 'missing "emails"'):
+                app.pages('reports/c/email-activity','emails')
+
+    def test_unknown_key_error_does_not_echo_values(self):
+        self.assertNotIn('private-value', app.error_message(KeyError('private-value')))
+
 if __name__=='__main__': unittest.main()
