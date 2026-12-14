@@ -90,7 +90,7 @@ def error_message(error):
 
 def sync(selected=None):
     if not LOCK.acquire(False): return
-    STATE.update(running=True, message='Connecting to Mailchimp…')
+    STATE.update(running=True, message='Connecting to Mailchimp…', total=0, completed=0, failed=0, active=[], failures=[])
     try:
         account = api('')['account_id']
         previous = setting('account')
@@ -111,8 +111,15 @@ def sync(selected=None):
         failures = []
         completed = 0
         STATE['message'] = f'Downloading {len(campaigns)} campaigns; large reports can take several minutes…'
+        STATE['total'] = len(campaigns)
+        active_lock = threading.Lock()
+        def download(c):
+            with active_lock: STATE['active'] = STATE['active'] + [c['id']]
+            try: return report(c)
+            finally:
+                with active_lock: STATE['active'] = [cid for cid in STATE['active'] if cid != c['id']]
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-            futures = {pool.submit(report, c): c['id'] for c in campaigns}
+            futures = {pool.submit(download, c): c['id'] for c in campaigns}
             for future in concurrent.futures.as_completed(futures):
                 try:
                     item = future.result()
@@ -121,6 +128,7 @@ def sync(selected=None):
                     completed += 1
                 except Exception as e:
                     failures.append(f"Campaign {futures[future]}: {error_message(e)}")
+                STATE.update(completed=completed, failed=len(failures), failures=list(failures))
                 STATE['message'] = f'Saved {completed} of {len(campaigns)} campaigns; {len(failures)} failed. Still syncing…'
         if failures:
             STATE['message'] = f'Sync incomplete: {completed} saved, {len(failures)} failed. ' + failures[0] + ' Click Sync campaigns to retry. Saved data is retained.'
@@ -130,7 +138,14 @@ def sync(selected=None):
     except Exception as e:
         STATE['message'] = error_message(e) + ' Click Sync campaigns to retry; saved data is retained.'
     finally:
-        STATE['running'] = False; LOCK.release()
+        STATE['running'] = False
+        STATE['finished_at'] = dt.datetime.now(dt.timezone.utc).isoformat()
+        try:
+            save_setting('last_sync', dict(STATE))
+        except sqlite3.Error:
+            STATE['message'] += ' Could not save sync history; check disk space and permissions.'
+        finally:
+            LOCK.release()
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
@@ -145,7 +160,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('X-Local-Token') != TOKEN: return self.reply({'error': 'Forbidden'}, 403)
         if self.path == '/api/data':
             with connect() as db: campaigns = [json.loads(x[0]) for x in db.execute('SELECT data FROM campaigns')]
-            return self.reply({'campaigns': campaigns, 'state': STATE, 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
+            return self.reply({'campaigns': campaigns, 'state': STATE if STATE.get('running') or STATE.get('finished_at') else setting('last_sync', STATE), 'preferences': setting('preferences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
         self.reply({'error': 'Not found'}, 404)
     def do_POST(self):
         global KEY
@@ -163,6 +178,9 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/sync':
                 if not KEY: raise ValueError('Enter your API key first')
                 threading.Thread(target=sync, args=(data.get('id'),), daemon=True).start()
+            elif self.path == '/api/preferences':
+                allowed = {'audience', 'search', 'sort', 'pageSize'}
+                save_setting('preferences', {k: str(v)[:200] for k,v in data.items() if k in allowed})
             elif self.path == '/api/templates': save_setting('templates', data['templates'])
             elif self.path == '/api/delete':
                 if not LOCK.acquire(False): raise ValueError('Wait for syncing to finish')
@@ -170,6 +188,8 @@ class Handler(BaseHTTPRequestHandler):
                     with connect() as db:
                         db.execute('DELETE FROM campaigns'); db.execute('DELETE FROM settings')
                     KEY = ''
+                    STATE.clear()
+                    STATE.update(running=False, message='Local data deleted')
                 finally: LOCK.release()
             else: return self.reply({'error': 'Not found'}, 404)
             self.reply({'ok': True})

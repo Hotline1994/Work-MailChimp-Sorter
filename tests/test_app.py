@@ -49,9 +49,30 @@ class Tests(unittest.TestCase):
                 self.assertEqual({r[0] for r in db.execute('SELECT id FROM campaigns')}, {'a', 'b'})
             self.assertFalse(app.setting('initial_complete', False))
             self.assertIn('TimeoutError', app.STATE['message'])
+            history = app.setting('last_sync')
+            self.assertEqual((history['total'], history['completed'], history['failed']), (3, 2, 1))
+            self.assertEqual(history['active'], [])
+            self.assertFalse(history['running'])
             with patch.object(app, 'report', side_effect=lambda c: c) as report:
                 app.sync()
                 self.assertEqual([call.args[0]['id'] for call in report.call_args_list], ['bad'])
             self.assertTrue(app.setting('initial_complete'))
+
+    def test_preferences_http_roundtrip(self):
+        import threading, json, urllib.request
+        with tempfile.TemporaryDirectory() as d, patch.object(app, 'DB', Path(d)/'test.db'):
+            server=app.ThreadingHTTPServer(('127.0.0.1',0),app.Handler)
+            thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            base=f'http://127.0.0.1:{server.server_port}'
+            headers={'X-Local-Token':app.TOKEN,'Content-Type':'application/json'}
+            try:
+                body=json.dumps({'audience':'external','sort':'sent','pageSize':'25','search':'Briefing','key':'do-not-store'}).encode()
+                with urllib.request.urlopen(urllib.request.Request(base+'/api/preferences',data=body,headers=headers)) as r:
+                    self.assertEqual(r.status,200)
+                with urllib.request.urlopen(urllib.request.Request(base+'/api/data',headers=headers)) as r:
+                    prefs=json.load(r)['preferences']
+                self.assertEqual(prefs,{'audience':'external','sort':'sent','pageSize':'25','search':'Briefing'})
+            finally:
+                server.shutdown();server.server_close();thread.join()
 
 if __name__=='__main__': unittest.main()

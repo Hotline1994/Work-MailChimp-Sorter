@@ -23,3 +23,12 @@ Run the **Windows desktop build** GitHub Actions workflow and download its artif
 
 ## Tests
 `python -m unittest discover -s tests -v`. Live Mailchimp verification requires a real key entered locally; no credentials belong in source control.
+
+## Overview charts and follow-up workspace
+- Weekly charts compare lifetime unique open/click rates for campaigns grouped by Singapore send week. Rates are weighted by delivered counts; zero deliveries display N/A. Select a week for campaign names and exact counts. These are not within-week activity rates.
+- The click heatmap groups recorded click events into four-hour Singapore time bands. Saturday and Sunday count toward Friday at the same time of day. Select a cell for campaign contributions. Both charts follow the audience and campaign search, across all pages.
+- Campaign lists have 10/25/50-row pagination and sticky table headers. Audience, search, sorting and page-size preferences are stored in SQLite and survive restarts.
+- Follow-up opens a side panel with clicked URLs, click counts, latest activity and an editable draft. Opening Outlook still requires selecting the shared sender manually.
+- Sync progress shows saved, downloading, queued and failed campaigns, failure details, and the last attempt time. Finished sync history persists in SQLite.
+
+Browser regression tests: install Playwright separately for development, run the app with `python app.py --no-browser`, and set APP_URL to the printed local URL when running `node tests/browser_features.cjs` and `node tests/browser_graphs.cjs`. Tests intercept Mailchimp data with synthetic fixtures; they do not validate live account access.
