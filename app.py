@@ -3,6 +3,7 @@ import base64, calendar, concurrent.futures, datetime as dt, hashlib, json, os, 
 import http.client
 import ssl
 import random
+from collections import Counter
 from contextlib import contextmanager
 from email.utils import parsedate_to_datetime
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -20,6 +21,32 @@ STATE = {'running': False, 'message': 'Ready'}
 MEMBER_LOCK = threading.Lock()
 MEMBER_CACHE = None
 
+STOP = threading.Event()
+SGT = dt.timezone(dt.timedelta(hours=8), 'Asia/Singapore')
+
+class Stopped(Exception):
+    pass
+
+def check_stop():
+    if STOP.is_set():
+        raise Stopped()
+
+def now_iso():
+    return dt.datetime.now(dt.timezone.utc).isoformat()
+
+def instant(value):
+    try:
+        parsed = dt.datetime.fromisoformat(value)
+        return parsed.astimezone(SGT) if parsed.tzinfo else None
+    except (ValueError,TypeError,OverflowError):
+        return None
+
+def verify_schema(db):
+    for table,key in [('campaigns','id'),('settings','name')]:
+        fields = {r[1]:(r[2].upper(),r[5]) for r in db.execute(f'PRAGMA table_info({table})')}
+        if fields != {key:('TEXT',1),'data':('TEXT',0)}:
+            raise ValueError('Unsupported database schema. Original database retained.')
+
 @contextmanager
 def connect():
     db = sqlite3.connect(DB, timeout=60)
@@ -32,6 +59,8 @@ def connect():
 
 def initialize():
     with connect() as db:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+            verify_schema(db)
         db.execute('PRAGMA journal_mode=WAL')
         db.execute('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
         db.execute('CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, data TEXT NOT NULL)')
@@ -58,6 +87,13 @@ def retry_delay(headers, attempt):
                 pass
     return min(30, 2 ** attempt) + random.uniform(0, 1)
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    # Never forward Basic credentials to a redirect destination.
+    def redirect_request(self, *args):
+        return None
+
+HTTP = urllib.request.build_opener(NoRedirect)
+
 def api(path, params=None):
     if not re.fullmatch(r'[A-Za-z0-9]+-us\d+', KEY):
         raise ValueError('Enter a valid Mailchimp API key ending in -usXX.')
@@ -65,20 +101,21 @@ def api(path, params=None):
     if params: url += '?' + urllib.parse.urlencode(params)
     auth = base64.b64encode(('local:' + KEY).encode()).decode()
     for attempt in range(5):
+        check_stop()
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={'Authorization': 'Basic ' + auth}), timeout=60) as response:
+            with HTTP.open(urllib.request.Request(url, headers={'Authorization': 'Basic ' + auth}), timeout=60) as response:
                 return json.load(response)
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and attempt < 4:
-                time.sleep(retry_delay(e.headers, attempt)); continue
+                STOP.wait(retry_delay(e.headers, attempt)); continue
             raise ValueError(f'Mailchimp HTTP {e.code} at /{path}.') from None
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, json.JSONDecodeError) as e:
             reason = getattr(e, 'reason', e)
             if isinstance(reason, ssl.SSLCertVerificationError):
                 raise ValueError('TLS certificate verification failed. Check Windows certificates or your network security software; verification has not been disabled.') from None
             if attempt < 4:
-                time.sleep(retry_delay(None, attempt)); continue
-            raise ValueError(f'Connection failed after 5 attempts ({type(reason).__name__}). Check your connection and retry.') from None
+                STOP.wait(retry_delay(None, attempt)); continue
+            raise ValueError(f'Connection at /{path} failed after 5 attempts ({type(reason).__name__}). Check your connection and retry.') from None
     raise ValueError('Mailchimp is unavailable')
 
 def required_field(record, field, context, expected=str):
@@ -91,11 +128,19 @@ def required_field(record, field, context, expected=str):
 
 def pages(path, field, **params):
     result = []
+    total = None
     while True:
+        check_stop()
         data = api(path, dict(params, count=1000, offset=len(result)))
         batch = required_field(data, field, 'paginated ' + field, list)
         result.extend(batch)
-        if not batch or len(result) >= data.get('total_items', len(result)): return result
+        size = required_field(data,'total_items',field,int)
+        if total is None:
+            total = size
+        if size != total or len(result) > total or (not batch and len(result) < total):
+            raise ValueError('Incomplete or changing pagination at /' + path)
+        if len(result) == total:
+            return result
 
 def audience_members(list_id):
     # One refresh per audience per sync, shared by all campaign workers.
@@ -110,7 +155,7 @@ def audience_members(list_id):
             cache_key = 'member_names:' + str(account) + ':' + list_id
             cached = setting(cache_key, {}) if account else {}
             started = dt.datetime.now(dt.timezone.utc)
-            params = {'fields': 'members.email_address,members.full_name,members.merge_fields,total_items'}
+            params = {'fields': 'members.email_address,members.status,members.full_name,members.merge_fields,total_items'}
             if cached.get('checked_at'):
                 # Overlap the boundary to avoid losing edits near the previous request.
                 params['since_last_changed'] = (dt.datetime.fromisoformat(cached['checked_at']) - dt.timedelta(minutes=5)).isoformat()
@@ -137,11 +182,19 @@ def report(c):
     r = api('reports/' + cid)
     activity = pages('reports/' + cid + '/email-activity', 'emails')
     warnings = []
+    if r.get('id') != c['id'] or not isinstance(r.get('emails_sent'),int):
+        raise ValueError('reports: missing or mismatched report')
+    if not instant(c.get('send_time')):
+        warnings.append('campaigns: invalid send time')
+    if not isinstance(r.get('clicks'),dict) or not isinstance(r.get('opens'),dict):
+        warnings.append('reports: missing engagement totals')
+    if len(activity) < r['emails_sent']:
+        warnings.append('email-activity: fewer recipient records than sends')
     def optional(path, field):
         try:
             return pages(path, field), True
         except Exception as e:
-            warnings.append(error_message(e))
+            warnings.append(path + ": " + error_message(e))
             return [], False
     links, _ = optional('reports/' + cid + '/click-details', 'urls_clicked')
     unsubs, consent_known = optional('reports/' + cid + '/unsubscribed', 'unsubscribes')
@@ -155,9 +208,12 @@ def report(c):
             unsub_hashes.add(str(x['email_id']).lower())
         else:
             consent_known = False
+    if any(not isinstance(link,dict) or not link.get('url') for link in links):
+        warnings.append('click-details: invalid link records')
+        links = [link for link in links if isinstance(link,dict) and link.get('url')]
     if not consent_known:
         warnings.append('Campaign unsubscribe information incomplete; recipients excluded from follow-up eligibility.')
-    names = {}; first_names = {}; last_names = {}; identities = {}
+    names = {}; first_names = {}; last_names = {}; identities = {}; statuses = {}
     list_id = c.get('recipients', {}).get('list_id')
     if list_id:
         try:
@@ -165,12 +221,13 @@ def report(c):
                 email = member.get('email_address', '').strip().lower()
                 if not email: continue
                 identities[hashlib.md5(email.encode()).hexdigest()] = email
+                statuses[email] = member.get('status')
                 fields = member.get('merge_fields') or {}
                 last_names[email] = str(fields.get('LNAME') or '').strip()
                 first_names[email] = str(fields.get('FNAME') or '').strip()
                 names[email] = member.get('full_name') or ' '.join(str(fields.get(k) or '').strip() for k in ('FNAME', 'LNAME')).strip()
         except Exception as e:
-            warnings.append('Audience names unavailable: ' + error_message(e))
+            warnings.append('lists/members unavailable: ' + error_message(e))
     # Historical recipient list can resolve hashes absent from the current audience.
     def address(p):
         email = p.get('email_address')
@@ -189,24 +246,31 @@ def report(c):
         if not isinstance(events, list):
             malformed += 1
             continue
+        if any(not isinstance(e,dict) or not e.get('action') for e in events):
+            malformed += 1
         events = [e for e in events if isinstance(e, dict)]
         clicks = [e for e in events if e.get('action') == 'click']
         if not email:
             unresolved.append({'email_id': p.get('email_id'), 'events': events})
             continue
         key = email.lower()
-        people.append({'email': email, 'name': names.get(key, p.get('full_name', '')), 'first_name': first_names.get(key, p.get('first_name', '')), 'last_name': last_names.get(key, p.get('last_name', '')), 'clicks': len(clicks), 'links': len({e.get('url') for e in clicks}), 'latest': max((e.get('timestamp') or '' for e in clicks), default=''), 'events': events, 'excluded': not consent_known or key in unsub or hashlib.md5(key.encode()).hexdigest() in unsub_hashes or any(e.get('action') == 'bounce' for e in events)})
+        if any(not instant(e.get('timestamp')) or not e.get('url') for e in clicks):
+            malformed += 1
+        people.append({'email': email, 'name': names.get(key, p.get('full_name', '')), 'first_name': first_names.get(key, p.get('first_name', '')), 'last_name': last_names.get(key, p.get('last_name', '')), 'clicks': len(clicks), 'links': len({e['url'] for e in clicks if e.get('url')}), 'latest': max((e['timestamp'] for e in clicks if instant(e.get('timestamp'))), key=instant, default=''), 'events': events, 'status': statuses.get(key), 'excluded': statuses.get(key) not in (None,'subscribed') or not consent_known or key in unsub or hashlib.md5(key.encode()).hexdigest() in unsub_hashes or any(e.get('action') == 'bounce' for e in events)})
+    check_stop()
+    if sum(p['clicks'] for p in people) < (r.get('clicks') or {}).get('clicks_total',0):
+        warnings.append('email-activity: clicks below report total')
     if unresolved: warnings.append(f'{len(unresolved)} recipient records without resolved email; retained separately, excluded from rankings.')
-    if malformed: warnings.append(f'{malformed} recipient records with missing activity.')
-    return {'id': c['id'], 'title': c.get('settings', {}).get('title') or r.get('campaign_title', ''), 'subject': c.get('settings', {}).get('subject_line', ''), 'audience': r.get('list_name') or c.get('recipients', {}).get('list_name', 'Unknown'), 'audience_id': c.get('recipients', {}).get('list_id', ''), 'sent': c.get('send_time', ''), 'report': r, 'people': people, 'links': links, 'synced': dt.datetime.now(dt.timezone.utc).isoformat(), 'warnings': warnings, 'unresolved': unresolved}
+    if malformed: warnings.append(f'{malformed} recipient records with missing or malformed email-activity.')
+    return {'id': c['id'], 'title': c.get('settings', {}).get('title') or r.get('campaign_title') or c['id'], 'subject': c.get('settings', {}).get('subject_line', ''), 'audience': r.get('list_name') or c.get('recipients', {}).get('list_name', 'Unknown'), 'audience_id': c.get('recipients', {}).get('list_id', ''), 'sent': c.get('send_time', ''), 'report': r, 'people': people, 'links': links, 'synced': dt.datetime.now(dt.timezone.utc).isoformat(), 'warnings': warnings, 'unresolved': unresolved}
 
-def cutoff(now=None):
+def cutoff(now=None, days=5):
     now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone(dt.timedelta(hours=8)))
     # Include today's reporting day; weekend launches use Friday.
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     while start.weekday() >= 5:
         start -= dt.timedelta(days=1)
-    remaining = 13
+    remaining = days - 1
     while remaining:
         start -= dt.timedelta(days=1)
         if start.weekday() < 5:
@@ -216,6 +280,8 @@ def cutoff(now=None):
 
 def error_message(error):
     # Never expose raw network exception text, headers, or response bodies.
+    if isinstance(error, json.JSONDecodeError):
+        return 'Invalid JSON in stored data or response.'
     if isinstance(error, ValueError):
         return str(error)
     if isinstance(error, KeyError):
@@ -233,94 +299,214 @@ def campaign_label(c):
     return f"{title} (ID: {c['id']})"
 
 
-def sync(selected=None, reserved=False):
-    global MEMBER_CACHE
-    if not reserved and not LOCK.acquire(False): return
-    MEMBER_CACHE = {}
-    STATE.update(running=True, message='Connecting to Mailchimp…', total=0, completed=0, failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={}, saved_campaigns=[])
-    try:
-        account = required_field(api(''), 'account_id', 'account information')
-        previous = setting('account')
-        if previous and previous != account: raise ValueError('This database belongs to another account. Delete local data before switching accounts.')
-        save_setting('account', account)
-        if selected:
-            campaigns = [api('campaigns/' + urllib.parse.quote(selected, safe=''))]
+def verify_account():
+    account = required_field(api(''), 'account_id', 'account information')
+    previous = setting('account')
+    if previous and previous != account:
+        raise ValueError('Different Mailchimp account. Use a separate program folder.')
+    return account
+
+
+def inventory():
+    with connect() as db:
+        verify_schema(db)
+        if db.execute('PRAGMA integrity_check').fetchone() != ('ok',):
+            raise ValueError('SQLite integrity check failed. Sync blocked.')
+        years, partials, dates, labels = {}, [], [], {}
+        for cid, raw in db.execute('SELECT id,data FROM campaigns'):
+            check_stop()
+            item = json.loads(raw)
+            if not isinstance(item,dict) or item.get('id') != cid or not isinstance(item.get('people'),list) or not isinstance(item.get('report'),dict):
+                raise ValueError('Unsupported campaign record. Sync blocked.')
+            labels[cid] = item.get('title') or cid
+            if item.get('warnings') or item.get('unresolved') or item.get('partial'):
+                partials.append(cid)
+            sent = instant(item.get('sent'))
+            year = str(sent.year) if sent else 'Unknown'
+            if sent:
+                dates.append(sent.date().isoformat())
+            years[year] = years.get(year,0) + 1
+        size = db.execute('PRAGMA page_count').fetchone()[0] * db.execute('PRAGMA page_size').fetchone()[0]
+    last = setting('last_sync', {})
+    success = setting('last_success') or (last.get('finished_at') if last.get('message','').startswith('Sync complete:') else None)
+    return dict(total=len(labels), years=years, earliest=min(dates,default=None), latest=max(dates,default=None),
+                partial=len(partials), complete=len(labels)-len(partials), size=size, success=success), partials, labels
+
+
+def worklist(mode, selected, pending, labels):
+    if selected or mode == 'retry':
+        return [{'id': cid, 'lookup': True, 'settings': {'title': labels.get(cid)}} for cid in ([selected] if selected else sorted(pending))]
+    params = {'status': 'sent'}
+    start = None
+    if mode != 'all':
+        start = instant(cutoff(days={'week':5, 'month':22}[mode]))
+        # Mailchimp describes "since" as strictly after. Include midnight.
+        params['since_send_time'] = (start - dt.timedelta(seconds=1)).isoformat()
+    result = {}
+    for c in pages('campaigns','campaigns',**params):
+        cid = required_field(c,'id','campaign listing')
+        if start:
+            sent = instant(c.get('send_time'))
+            if not sent:
+                raise ValueError('campaigns: missing or invalid send_time')
+            if sent < start:
+                continue
+        result[cid] = c
+    return list(result.values())
+
+
+def coverage(item):
+    # Preserve repeated events as well as distinct events when comparing refreshes.
+    counts = Counter()
+    for person in item['people']:
+        email = person['email'].lower()
+        counts[email] += 1
+        for event in person['events']:
+            counts[email,event.get('action'),event.get('timestamp'),event.get('url')] += 1
+    return counts
+
+
+def save_snapshot(item, pending):
+    cid = item['id']
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT data FROM campaigns WHERE id=?',(cid,)).fetchone()
+        old = json.loads(row[0]) if row else None
+        warnings = item['warnings']
+        if old and not old.get('warnings'):
+            old_urls = {link.get('url') for link in old.get('links',[])}
+            new_urls = {link.get('url') for link in item['links']}
+            if not old_urls <= new_urls or not coverage(old) <= coverage(item):
+                warnings.append('Recipient activity or link coverage decreased.')
+        if warnings and old and not old.get('warnings'):
+            warnings.append('Previous complete snapshot retained.')
         else:
-            params = {'status': 'sent'}
-            if setting('initial_complete') and not setting('retry_ids', []): params['since_send_time'] = cutoff()
-            campaigns = pages('campaigns', 'campaigns', **params)
-        for campaign in campaigns:
-            required_field(campaign, 'id', 'campaign listing')
-        # Resume incomplete initial imports at campaign boundaries. Recent sends
-        # are refreshed again once the initial import has completed.
-        if not selected and not setting('initial_complete'):
-            with connect() as db:
-                saved = {row[0] for row in db.execute('SELECT id FROM campaigns')}
-            retry_ids = set(setting('retry_ids', []))
-            campaigns = [c for c in campaigns if c['id'] not in saved or c['id'] in retry_ids]
-        elif not selected and setting('retry_ids', []):
-            retry_ids = set(setting('retry_ids', []))
-            campaigns = [c for c in campaigns if c['id'] in retry_ids or c.get('send_time', '') >= cutoff()]
-        failures = []
-        partials = []
-        pending = set(setting('retry_ids', [])) | {c['id'] for c in campaigns}
-        save_setting('retry_ids', sorted(pending))
-        completed = 0
-        STATE['message'] = f'Downloading {len(campaigns)} campaigns; large reports can take several minutes…'
-        STATE['total'] = len(campaigns)
-        STATE['campaign_labels'] = {c['id']: campaign_label(c) for c in campaigns}
-        active_lock = threading.Lock()
+            db.execute('INSERT INTO campaigns(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+                       (cid,json.dumps(item)))
+        if not warnings:
+            db.execute('INSERT OR REPLACE INTO settings(name,data) VALUES (?,?)',
+                       ('retry_ids',json.dumps(sorted(pending-{cid}))))
+    if not warnings:
+        pending.discard(cid)
+
+
+def sync(selected=None, reserved=False, mode='week'):
+    global MEMBER_CACHE
+    if not reserved:
+        if not LOCK.acquire(False):
+            return
+        STOP.clear()
+    MEMBER_CACHE = {}
+    STATE.update(running=True, message='Checking local database…', mode=mode, total=0, completed=0,
+                 failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={},
+                 saved_campaigns=[], finished_at=None, database=None)
+    checked = False
+    try:
+        stats, partials, labels = inventory()
+        STATE.update(database=stats, message='Checking account and listing campaigns…')
+        if stats['success'] and not setting('last_success'):
+            save_setting('last_success',stats['success'])
+        checked = True
+        check_stop()
+        account = verify_account()
+        save_setting('account',account)
+        pending = set(setting('retry_ids',[])) | set(partials)
+        campaigns = worklist(mode, selected, pending, labels)
+        pending.update(c['id'] for c in campaigns)
+        save_setting('retry_ids',sorted(pending))
+        STATE.update(total=len(campaigns), campaign_labels={c['id']:campaign_label(c) for c in campaigns},
+                     message=f'Downloading {len(campaigns)} campaigns…')
+
         def download(c):
-            with active_lock: STATE['active'] = STATE['active'] + [c['id']]
-            try: return report(c)
-            finally:
-                with active_lock: STATE['active'] = [cid for cid in STATE['active'] if cid != c['id']]
+            check_stop()
+            if c.get('lookup'):
+                cid = c['id']
+                c = api('campaigns/' + urllib.parse.quote(cid,safe=''))
+                if c.get('id') != cid:
+                    raise ValueError('campaigns: mismatched ID')
+                STATE['campaign_labels'][cid] = campaign_label(c)
+            return report(c)
+
+        # Keep at most three large report objects live. Only this thread commits campaigns.
+        queue = iter(campaigns)
+        jobs = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-            futures = {pool.submit(download, c): c['id'] for c in campaigns}
-            for future in concurrent.futures.as_completed(futures):
+            while True:
+                while len(jobs) < 3 and not STOP.is_set():
+                    c = next(queue,None)
+                    if c is None:
+                        break
+                    jobs[pool.submit(download,c)] = c['id']
+                STATE['active'] = list(jobs.values())
+                if not jobs:
+                    break
+                future = next(concurrent.futures.as_completed(jobs))
+                cid = jobs.pop(future)
+                label = STATE['campaign_labels'][cid]
                 try:
                     item = future.result()
-                    with connect() as db:
-                        old = db.execute('SELECT data FROM campaigns WHERE id=?', (item['id'],)).fetchone()
-                        if item['warnings'] and old and not json.loads(old[0]).get('warnings'):
-                            item['warnings'].append('Previous complete snapshot retained instead of replacing it with partial data.')
-                        else:
-                            db.execute('INSERT OR REPLACE INTO campaigns VALUES (?,?)', (item['id'], json.dumps(item)))
-                        if not item['warnings']:
-                            pending.discard(item['id'])
-                        db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)', ('retry_ids', json.dumps(sorted(pending))))
+                    save_snapshot(item,pending)
                     if item['warnings']:
-                        partials.append(f"{STATE['campaign_labels'][item['id']]}: " + '; '.join(item['warnings']))
+                        STATE['partials'].append(label + ': ' + ' | '.join(item['warnings']))
                     else:
-                        completed += 1
-                        STATE['saved_campaigns'] = STATE['saved_campaigns'] + [item['id']]
-                except Exception as e:
-                    failures.append(f"{STATE['campaign_labels'][futures[future]]}: {error_message(e)}")
-                STATE.update(completed=completed, failed=len(failures), failures=list(failures), partial=len(partials), partials=list(partials))
-                STATE['message'] = f'Saved {completed} of {len(campaigns)} campaigns; {len(partials)} partial, {len(failures)} failed. Still syncing…'
-        if failures or partials:
-            STATE['message'] = f'Sync incomplete: {completed} saved, {len(partials)} partial, {len(failures)} failed. ' + (failures or partials)[0] + ' Click Sync campaigns to retry. Saved data is retained.'
+                        STATE['saved_campaigns'].append(cid)
+                except Stopped:
+                    continue
+                except Exception as exc:
+                    STATE['failures'].append(label + ': ' + error_message(exc))
+                STATE.update(completed=len(STATE['saved_campaigns']), partial=len(STATE['partials']), failed=len(STATE['failures']))
+        check_stop()
+        if STATE['failed'] or STATE['partial']:
+            STATE['message'] = 'Sync incomplete. Use Retry Failed / Partial. ' + (STATE['failures'] or STATE['partials'])[0]
         else:
-            if not selected: save_setting('initial_complete', True)
-            STATE['message'] = f'Sync complete: {completed} campaigns saved. Older history retained.'
-    except Exception as e:
-        STATE['message'] = error_message(e) + ' Click Sync campaigns to retry; saved data is retained.'
+            if campaigns or mode in ('week','month','all'):
+                save_setting('last_success',now_iso())
+            STATE['message'] = f"Sync complete: {STATE['completed']} campaigns saved. Older history retained."
+    except Stopped:
+        STATE['message'] = 'Stopped. Saved campaigns retained. Use Retry Failed / Partial to resume listed work.'
+    except Exception as exc:
+        STATE['message'] = error_message(exc) + ' Saved campaigns retained.'
     finally:
         MEMBER_CACHE = None
-        STATE['running'] = False
-        STATE['finished_at'] = dt.datetime.now(dt.timezone.utc).isoformat()
+        STATE.update(finished_at=now_iso(), active=[])
         try:
-            save_setting('last_sync', dict(STATE))
+            if checked:
+                save_setting('last_sync',dict(STATE,running=False))
         except sqlite3.Error:
-            STATE['message'] += ' Could not save sync history; check disk space and permissions.'
+            STATE['message'] += ' Could not save sync history.'
         finally:
+            STATE['running'] = False
+            STOP.clear()
             LOCK.release()
+
+
+def overview(c):
+    # Retain only ranking fields and click events. Aggregate opens by local date.
+    opens, people = {}, []
+    for p in c['people']:
+        clicks = []
+        for e in p['events']:
+            if e.get('action') == 'click':
+                clicks.append({k:e.get(k) for k in ('action','timestamp','url')})
+            elif e.get('action') == 'open':
+                when = instant(e.get('timestamp'))
+                if when and when.weekday() < 5:
+                    day = when.date().isoformat()
+                    opens[day] = opens.get(day,0) + 1
+        if clicks:
+            people.append(dict(p,events=clicks))
+    c.pop('unresolved',None)
+    c.update(people=people,opensByDay=opens,links=[])
+    return c
+
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def reply(self, data, status=200, content='application/json'):
         body = json.dumps(data).encode() if content == 'application/json' else data
-        self.send_response(status); self.send_header('Content-Type', content); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.end_headers(); self.wfile.write(body)
+        self.send_response(status)
+        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_header('Content-Type', content); self.send_header('Cache-Control', 'no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.end_headers(); self.wfile.write(body)
     def allowed_host(self):
         return self.headers.get('Host') == f'127.0.0.1:{self.server.server_port}'
     def do_GET(self):
@@ -334,12 +520,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply({'campaign_ids': ids, 'state': STATE if STATE.get('running') or STATE.get('finished_at') else setting('last_sync', STATE), 'preferences': setting('preferences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
             if self.path == '/api/status':
                 return self.reply({'state': STATE if STATE.get('running') or STATE.get('finished_at') else setting('last_sync', STATE), 'connected': bool(KEY)})
-            if self.path.startswith('/api/batch?'):
+            if self.path.startswith('/api/overview?') or self.path.startswith('/api/batch?'):
                 ids = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('id', [])
                 if not 1 <= len(ids) <= 10:
                     return self.reply({'error': 'Invalid batch size'}, 400)
                 with connect() as db:
                     rows = db.execute('SELECT data FROM campaigns WHERE id IN (' + ','.join('?' for _ in ids) + ')', ids).fetchall()
+                if self.path.startswith('/api/overview?'):
+                    return self.reply([overview(json.loads(row[0])) for row in rows])
                 # Return stored JSON without constructing millions of Python objects.
                 return self.reply(('[' + ','.join(x[0] for x in rows) + ']').encode(), content='application/json; charset=utf-8')
         except (sqlite3.Error, ValueError, OSError) as e:
@@ -357,13 +545,30 @@ class Handler(BaseHTTPRequestHandler):
                 if STATE['running']: raise ValueError('Wait for syncing to finish')
                 key = data['key'].strip()
                 if not re.fullmatch(r'[A-Za-z0-9]+-us\d+', key): raise ValueError('Invalid API key format')
-                KEY = key
-            elif self.path == '/api/sync':
-                if not KEY: raise ValueError('Enter your API key first')
                 if not LOCK.acquire(False): raise ValueError('Sync already running')
+                try:
+                    KEY = key
+                    verify_account()
+                except Exception:
+                    KEY = ''
+                    raise
+                finally:
+                    LOCK.release()
+            elif self.path == '/api/stop':
+                if STATE['running']:
+                    STOP.set()
+                    STATE['message'] = 'Stopping after in-flight requests…'
+            elif self.path == '/api/sync':
+                mode = data.get('mode','week')
+                if mode not in ('week','month','all','retry'): raise ValueError('Unknown sync mode')
+                if not LOCK.acquire(False): raise ValueError('Sync already running')
+                if not KEY:
+                    LOCK.release()
+                    raise ValueError('Enter your API key first')
+                STOP.clear()
                 STATE.update(running=True, message='Starting sync…', total=0, completed=0, failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={}, saved_campaigns=[])
                 try:
-                    threading.Thread(target=sync, args=(data.get('id'), True), daemon=True).start()
+                    threading.Thread(target=sync, args=(data.get('id'), True, mode), daemon=True).start()
                 except Exception:
                     STATE['running'] = False
                     LOCK.release()
@@ -383,13 +588,14 @@ class Handler(BaseHTTPRequestHandler):
                 finally: LOCK.release()
             else: return self.reply({'error': 'Not found'}, 404)
             self.reply({'ok': True})
-        except (ValueError, KeyError): self.reply({'error': 'Invalid request, missing API key, or sync in progress.'}, 400)
+        except ValueError as exc: self.reply({'error': error_message(exc)},400)
+        except KeyError: self.reply({'error': 'Invalid request, missing API key, or sync in progress.'}, 400)
         except sqlite3.Error as e: self.reply({'error': error_message(e)}, 500)
 
 if __name__ == '__main__':
     try:
         initialize()
-    except (sqlite3.Error, OSError) as e:
+    except (sqlite3.Error, OSError, ValueError) as e:
         print(error_message(e), file=sys.stderr)
         print(f'Database location: {DB}', file=sys.stderr)
         sys.exit(1)
