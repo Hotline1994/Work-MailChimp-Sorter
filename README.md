@@ -1,15 +1,15 @@
-# Campaign Insights 1.1.1
+# Campaign Insights 1.12 (v1.1.2)
 
 Internal beta for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
 ## Recover from SQLITE_READONLY
 
 1. Close all application consoles. Keep the original folder as a backup. Copy the entire folder, including data and all database sidecars, into a new approved writable local folder. Avoid running inside a ZIP, Program Files, a network share or a synchronised directory.
-2. Extract the 1.1.1 program files into that copy. Check Properties on campaigns.sqlite3 and any matching -wal and -shm files. If authorised, clear the Read-only attribute on the copied files. Never remove sidecars. Ask IT about folder write access if it remains blocked.
+2. Extract the current program files into that copy. Check Properties on campaigns.sqlite3 and any matching -wal and -shm files. If authorised, clear the Read-only attribute on the copied files. Never remove sidecars. Ask IT about folder write access if it remains blocked.
 3. Run Check-Database.bat in the copy. This offline check needs no API key. It checks file access, opens the existing database, attempts a temporary settings insert and rolls it back. It displays the database path and counts. No permissions are changed. Stop if the count or location is unexpected.
 4. Once the check passes, launch the copy, reconnect and choose **Retry Failed / Partial**. If the original attempt failed before recording the queue, repeat the intended small window. The check cannot guarantee that write access will persist.
 
-## Install or upgrade from 1.0.3 or 1.1.0
+## Install or upgrade from 1.0.3, 1.1.0 or 1.1.1
 
 1. Close the app and its console. Back up the **entire folder**, including data and any SQLite sidecar files, on authorised storage. Keep the backup separate.
 2. Extract the ZIP. For an upgrade copy only `app.py`, `index.html` `Start-Mailchimp.bat` and `Check-Database.bat` into the original writable program folder. Leave `data` intact. For a first install put these four files together.
@@ -18,6 +18,18 @@ Internal beta for Windows. This local application reads Mailchimp Marketing API 
 5. Open Connection and enter your key locally. This verifies the account and keeps the key in memory until exit. Start small with **Sync 1 Week**. Expand the database check and inspect partial or failed campaigns.
 
 The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate 1.0.3 backup. Keep newer history separately.
+
+## Test API locally
+
+With an authorised account, select Connection, Use key, then Test API. The diagnostic reads the latest listed sent campaign and at most one row per supplementary endpoint. It does not sync campaigns, change Mailchimp records or save the samples. The result line contains only fixed endpoint labels and statuses. Share just that line for troubleshooting. Do not upload screenshots containing campaign data, keys, network traces, databases or exports. OK means the sampled fields were readable. It does not establish that every campaign will sync.
+
+## Analytics
+
+- Campaign type performance compares lifetime unique opens and unique clickers divided by total deliveries. It groups selected sends by title and subject keywords. Precedence is webinar, commentary, bespoke, regular or normal notes, factsheets, then other. Inspect the source campaigns before making decisions.
+- Analytics → Run review scans saved recipient activity for the selected audience over six calendar months in Singapore, including weekends. Activity from older campaigns counts if retrieved. The review ignores date, keyword and campaign type filters. A large history can take time. No audience records are changed. Keep CSV exports local.
+- Readers are grouped by email within each audience. Active ranks by distinct campaigns opened or clicked, then click count. Review inactivity requires evidence of a send by the cutoff, sends in at least six different calendar months, enabled open tracking, saved subscribed status, no exclusion and no observed opens or clicks. Pending retries across any audience, incomplete recent sends or recent sends refreshed over seven days ago suppress this segment. Limited history gives the reasons. The app cannot verify that every campaign was imported or that tracking captured every read. A missing event cannot prove inactivity.
+- Domain, country, time zone and Singapore send hour compare recipient–campaign pairs on recent complete sends without recorded bounces. Rates count each pair at most once per action. Mailchimp location estimates may be missing or inaccurate. A domain can represent many firms. The first sync involving an old audience cache reloads its member profiles once for location fields. Old saved campaigns remain unchanged until individually refreshed or included in a chosen window.
+- Repeated links groups clicks by audience, email and URL, dropping utm_* and Mailchimp mc_cid/mc_eid parameters. Separate days are prioritised over raw repeats. Compare the source titles. No product is inferred automatically. Check for link scanners, redirects and administrative links before taking action.
 
 ## Sync controls
 

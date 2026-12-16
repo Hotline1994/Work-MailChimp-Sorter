@@ -186,8 +186,8 @@ def audience_members(list_id):
             cache_key = 'member_names:' + str(account) + ':' + list_id
             cached = setting(cache_key, {}) if account else {}
             started = dt.datetime.now(dt.timezone.utc)
-            params = {'fields': 'members.email_address,members.status,members.full_name,members.merge_fields,total_items'}
-            if cached.get('checked_at'):
+            params = {'fields': 'members.email_address,members.status,members.location.country_code,members.location.timezone,members.full_name,members.merge_fields,total_items'}
+            if cached.get('checked_at') and cached.get('location_fields'):
                 # Overlap the boundary to avoid losing edits near the previous request.
                 params['since_last_changed'] = (dt.datetime.fromisoformat(cached['checked_at']) - dt.timedelta(minutes=5)).isoformat()
             updates = pages('lists/' + urllib.parse.quote(list_id, safe='') + '/members', 'members', **params)
@@ -199,7 +199,7 @@ def audience_members(list_id):
             result = list(members.values())
             # Save only after every page completes. This cache is for names, never consent.
             if account:
-                save_setting(cache_key, {'checked_at': started.isoformat(), 'members': members})
+                save_setting(cache_key, {'checked_at': started.isoformat(), 'members': members, 'location_fields': True})
             if MEMBER_CACHE is not None:
                 MEMBER_CACHE[list_id] = result
             return result
@@ -244,7 +244,7 @@ def report(c):
         links = [link for link in links if isinstance(link,dict) and link.get('url')]
     if not consent_known:
         warnings.append('Campaign unsubscribe information incomplete; recipients excluded from follow-up eligibility.')
-    names = {}; first_names = {}; last_names = {}; identities = {}; statuses = {}
+    names = {}; first_names = {}; last_names = {}; identities = {}; statuses = {}; locations = {}
     list_id = c.get('recipients', {}).get('list_id')
     if list_id:
         try:
@@ -252,6 +252,7 @@ def report(c):
                 email = member.get('email_address', '').strip().lower()
                 if not email: continue
                 identities[hashlib.md5(email.encode()).hexdigest()] = email
+                locations[email] = member.get('location') or {}
                 statuses[email] = member.get('status')
                 fields = member.get('merge_fields') or {}
                 last_names[email] = str(fields.get('LNAME') or '').strip()
@@ -289,13 +290,13 @@ def report(c):
         key = email.lower()
         if any(not instant(e.get('timestamp')) or not e.get('url') for e in clicks):
             malformed += 1
-        people.append({'email': email, 'name': names.get(key, p.get('full_name', '')), 'first_name': first_names.get(key, p.get('first_name', '')), 'last_name': last_names.get(key, p.get('last_name', '')), 'clicks': len(clicks), 'links': len({e['url'] for e in clicks if e.get('url')}), 'latest': max((e['timestamp'] for e in clicks if instant(e.get('timestamp'))), key=instant, default=''), 'events': events, 'status': statuses.get(key), 'excluded': statuses.get(key) not in (None,'subscribed') or not consent_known or key in unsub or hashlib.md5(key.encode()).hexdigest() in unsub_hashes or any(e.get('action') == 'bounce' for e in events)})
+        people.append({'email': email, 'name': names.get(key, p.get('full_name', '')), 'first_name': first_names.get(key, p.get('first_name', '')), 'last_name': last_names.get(key, p.get('last_name', '')), 'clicks': len(clicks), 'links': len({e['url'] for e in clicks if e.get('url')}), 'latest': max((e['timestamp'] for e in clicks if instant(e.get('timestamp'))), key=instant, default=''), 'events': events, 'country': locations.get(key,{}).get('country_code'), 'timezone': locations.get(key,{}).get('timezone'), 'status': statuses.get(key), 'excluded': statuses.get(key) not in (None,'subscribed') or not consent_known or key in unsub or hashlib.md5(key.encode()).hexdigest() in unsub_hashes or any(e.get('action') == 'bounce' for e in events)})
     check_stop()
     if sum(p['clicks'] for p in people) < (r.get('clicks') or {}).get('clicks_total',0):
         warnings.append('email-activity: clicks below report total')
     if unresolved: warnings.append(f'{len(unresolved)} recipient records without resolved email; retained separately, excluded from rankings.')
     if malformed: warnings.append(f'{malformed} recipient records with missing or malformed email-activity.')
-    return {'id': c['id'], 'title': c.get('settings', {}).get('title') or r.get('campaign_title') or c['id'], 'subject': c.get('settings', {}).get('subject_line', ''), 'audience': r.get('list_name') or c.get('recipients', {}).get('list_name', 'Unknown'), 'audience_id': c.get('recipients', {}).get('list_id', ''), 'sent': c.get('send_time', ''), 'report': r, 'people': people, 'links': links, 'synced': dt.datetime.now(dt.timezone.utc).isoformat(), 'warnings': warnings, 'unresolved': unresolved}
+    return {'id': c['id'], 'open_tracking': (c.get('tracking') or {}).get('opens'), 'title': c.get('settings', {}).get('title') or r.get('campaign_title') or c['id'], 'subject': c.get('settings', {}).get('subject_line', ''), 'audience': r.get('list_name') or c.get('recipients', {}).get('list_name', 'Unknown'), 'audience_id': c.get('recipients', {}).get('list_id', ''), 'sent': c.get('send_time', ''), 'report': r, 'people': people, 'links': links, 'synced': dt.datetime.now(dt.timezone.utc).isoformat(), 'warnings': warnings, 'unresolved': unresolved}
 
 def cutoff(now=None, days=5):
     now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone(dt.timedelta(hours=8)))
@@ -566,6 +567,163 @@ def overview(c):
     return c
 
 
+def api_check():
+    """Only fixed labels and outcome codes may leave this diagnostic."""
+    results = {}
+    def sample(label, path, params, valid):
+        try:
+            value = api(path, params)
+            if valid(value):
+                results[label] = 'OK'
+                return value
+            results[label] = 'Unexpected fields'
+        except Exception as exc:
+            code = re.search(r'Mailchimp HTTP (\d{3}) at /', str(exc))
+            results[label] = 'HTTP ' + code[1] if code else 'Request failed'
+        return {}
+
+    result = sample('Sent campaigns', 'campaigns',
+                    dict(status='sent', count=1, sort_field='send_time', sort_dir='DESC',
+                         fields='campaigns.id,campaigns.recipients.list_id'),
+                    lambda d: isinstance(d['campaigns'],list) and
+                    (not d['campaigns'] or bool(d['campaigns'][0]['id'])))
+    if result.get('campaigns'):
+        c = result['campaigns'][0]
+        prefix = 'reports/' + urllib.parse.quote(c['id'],safe='')
+        sample('Report', prefix, dict(fields='emails_sent,clicks,opens'),
+               lambda d: all(k in d for k in ('emails_sent','clicks','opens')))
+        for endpoint, field in [('email-activity','emails'), ('click-details','urls_clicked'),
+                                ('unsubscribed','unsubscribes'), ('sent-to','sent_to')]:
+            sample(endpoint, prefix+'/'+endpoint, dict(count=1,fields=field+',total_items'),
+                   lambda d: isinstance(d[field],list) and isinstance(d['total_items'],int))
+        audience = c.get('recipients',{}).get('list_id')
+        if audience:
+            sample('Member fields','lists/'+urllib.parse.quote(audience,safe='')+'/members',
+                   dict(count=1,fields='members.status,members.location.country_code,members.location.timezone,total_items'),
+                   lambda d: isinstance(d['members'],list))
+    elif result:
+        results['Reports'] = 'No sent campaigns'
+    return results
+
+
+def link_key(url):
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme not in ('http','https') or not parsed.hostname:
+            return url
+        args = [(k,v) for k,v in urllib.parse.parse_qsl(parsed.query,keep_blank_values=True)
+                if not k.lower().startswith('utm_') and k.lower() not in ('mc_cid','mc_eid')]
+        return urllib.parse.urlunsplit(parsed._replace(query=urllib.parse.urlencode(args)))
+    except ValueError:
+        return url
+
+
+def reader_review(audience='', now=None):
+    now = (now or dt.datetime.now(SGT)).astimezone(SGT)
+    today = now.date()
+    y, m = divmod(today.year*12 + today.month-7,12)
+    start = dt.date(y,m+1,min(today.day,calendar.monthrange(y,m+1)[1]))
+    readers, groups, repeated = {}, {}, {}
+    pending = set(setting('retry_ids',[]))
+    incomplete, stale, sends = 0, 0, 0
+    with connect() as db:
+        for cid, raw in db.execute('SELECT id,data FROM campaigns'):
+            c = json.loads(raw)
+            aid = c.get('audience_id','')
+            if audience and aid != audience:
+                continue
+            sent, synced = instant(c.get('sent')), instant(c.get('synced'))
+            recent = bool(sent and start <= sent.date() <= today)
+            partial = bool(c.get('warnings') or c.get('unresolved') or cid in pending or not sent)
+            if recent:
+                sends += 1
+                incomplete += int(partial)
+                stale += int(not synced or synced.date() < today-dt.timedelta(days=7))
+            for p in c['people']:
+                email = p['email'].strip().lower()
+                key = (aid,email)
+                if not email:
+                    continue
+                events = []
+                invalid = False
+                for e in p['events']:
+                    if e.get('action') not in ('open','click'):
+                        continue
+                    when = instant(e.get('timestamp'))
+                    if not when:
+                        invalid = True
+                    elif start <= when.date() and when <= now:
+                        events.append((when,e))
+                if not recent and not events and not (sent and sent.date()<=start) and not invalid:
+                    continue
+                x = readers.setdefault(key,dict(name='',audience=c.get('audience',''),email=email,
+                    sends=0, opens=0, clicks=0, active=0, last='', history=False, uncertain=False,
+                    months=set(),status=None,stamp='', excluded=False))
+                if sent and sent.date() <= start:
+                    x['history'] = True
+                if invalid or (recent and (partial or c.get('open_tracking') is not True)):
+                    x['uncertain'] = True
+                if recent:
+                    x['sends'] += 1
+                    x['months'].add(sent.strftime('%Y-%m'))
+                    x['excluded'] |= bool(p.get('excluded'))
+                if c.get('synced','') >= x['stamp']:
+                    x.update(name=p.get('name') or x['name'],status=p.get('status'),stamp=c.get('synced',''))
+                if events:
+                    x['active'] += 1
+                opened = clicked = False
+                for when,e in events:
+                    x['last'] = max(x['last'],when.isoformat())
+                    if e['action']=='open':
+                        x['opens'] += 1
+                        opened = True
+                    else:
+                        clicked = True
+                        x['clicks'] += 1
+                        if e.get('url'):
+                            url = link_key(e['url'])
+                            r = repeated.setdefault((key,url),dict(email=email,audience=x['audience'],url=url,
+                                clicks=0,days=set(),campaigns={},last=''))
+                            r['clicks'] += 1
+                            r['days'].add(when.date())
+                            r['campaigns'][cid] = c.get('title') or 'Untitled'
+                            r['last'] = max(r['last'],when.isoformat())
+                if recent and not partial and not any(e.get('action')=='bounce' for e in p['events']):
+                    for dimension, label in [('Domain',email.rpartition('@')[2]),('Country',p.get('country')),
+                                             ('Time zone',p.get('timezone')),('Send hour (SGT)',sent.strftime('%H:00'))]:
+                        g = groups.setdefault((dimension,label or 'Unknown'),[0,0,0])
+                        g[0] += 1
+                        g[1] += int(opened)
+                        g[2] += int(clicked)
+    rows = []
+    for x in readers.values():
+        months = len(x.pop('months'))
+        if not x['sends'] and not x['active']:
+            continue
+        reason = ''
+        if x['active']:
+            segment = 'Active'
+        elif x['excluded'] or x['status'] != 'subscribed':
+            segment = 'Excluded or unknown status'
+        elif x['uncertain'] or not x['history'] or months < 6 or incomplete or stale or pending:
+            segment = 'Limited history'
+            reason = ', '.join(label for flag,label in [
+                (x['uncertain'],'tracking or activity gaps'), (not x['history'],'under six months observed'),
+                (months < 6,'sends in fewer than six months'), (incomplete,'partial reports'),
+                (stale,'stale reports'), (pending,'pending retries')] if flag)
+        else:
+            segment = 'Review inactivity'
+        rows.append([segment,x['audience'],x['name'],x['email'],x['sends'],x['active'],x['opens'],x['clicks'],x['last'],reason])
+    rows.sort(key=lambda r:(-r[5],-r[7],-r[6],r[3]))
+    links = [[r['email'],r['audience'],r['url'],r['clicks'],len(r['days']),len(r['campaigns']),r['last'], ' | '.join(r['campaigns'].values())]
+             for r in repeated.values() if r['clicks']>1]
+    links.sort(key=lambda r:(-r[4],-r[3]))
+    trends = [[dim,label,n,o,k,round(100*o/n,1),round(100*k/n,1)] for (dim,label),(n,o,k) in groups.items()]
+    trends.sort(key=lambda r:(-r[4],-r[2]))
+    return dict(start=str(start),end=str(today),sends=sends,partial=incomplete,stale=stale,
+                pending=len(pending),readers=rows,links=links,trends=trends)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def reply(self, data, status=200, content='application/json'):
@@ -620,6 +778,17 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 finally:
                     LOCK.release()
+            elif self.path in ('/api/check', '/api/review'):
+                if not LOCK.acquire(False): raise ValueError('Wait for sync to finish.')
+                try:
+                    if self.path == '/api/check':
+                        if not KEY: raise ValueError('Connect first.')
+                        result = api_check()
+                    else:
+                        result = reader_review(data.get('audience',''))
+                finally:
+                    LOCK.release()
+                return self.reply(result)
             elif self.path == '/api/stop':
                 if STATE['running']:
                     STOP.set()

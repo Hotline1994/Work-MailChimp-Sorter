@@ -1,5 +1,11 @@
 # Change history
 
+## 1.1.2 — tracking label 1.12
+
+- Added a local, read-only API diagnostic with redacted results.
+- Added six-month reader review, weighted campaign type comparisons, domain and geography trends, send-hour breakdown and repeated-link analysis.
+- Campaign JSON now optionally stores open tracking state, country code and time zone. Older snapshots remain readable. No schema migration or historical campaign download.
+
 ## 1.1.1 — storage reliability patch
 
 - Check file access and roll back a test write before downloading. Added an offline Windows database check.

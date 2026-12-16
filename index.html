@@ -22,7 +22,7 @@ th{background:#f5f7f3;color:#758278;font-size:10px;letter-spacing:1px}td,th{padd
 @media(max-width:760px){#campaignList .scroll:has(table){max-height:none}#campaignList table,#campaignList tbody{display:block}#campaignList thead{display:none}#campaignList tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;margin-bottom:12px;padding:12px;gap:10px}#campaignList td{display:block;border:0;padding:0}#campaignList td:first-child{grid-column:1/-1;max-width:none;font-size:14px}#campaignList td:nth-child(2){grid-column:1/-1}#campaignList td:nth-child(3):before{content:'Delivered';display:block;color:var(--muted);font-size:10px}#campaignList td:nth-child(4):before{content:'Total clicks';display:block;color:var(--muted);font-size:10px}#campaignList td:last-child{grid-column:1/-1}#campaignList td button{width:100%}#recipientSection table{min-width:620px}.pager{justify-content:flex-start}.pager label{flex:0 0 auto!important;min-width:0!important}}
 
 .calendar-layout{display:grid;grid-template-columns:minmax(300px,1fr) 1fr;gap:32px}.calendar-head,#calendarGrid{display:grid;grid-template-columns:36px repeat(7,minmax(0,1fr));gap:4px}.calendar-head{font-size:10px;text-align:center;color:var(--muted);margin-bottom:8px}.calendar-day{min-height:48px;border-radius:7px;background:#f5f7f3;text-align:center}.calendar-day.outside{opacity:.5}.calendar-day.in-range{background:#d5e7c5}.day-pick{background:transparent;color:var(--ink);border:0;padding:5px;width:100%;font-size:12px}.day-pick:hover{background:#a9c995}.week-pick{font-size:10px;padding:2px;background:#edf1e9;color:#345b40;border:0}.campaign-dots{display:flex;justify-content:center;gap:3px;flex-wrap:wrap;padding:2px}.campaign-dot{width:10px;height:10px;min-width:10px;border:0;border-radius:50%;padding:0}.type-0{background:#8658ac!important}.type-1{background:#227b9a!important}.type-2{background:#ba742c!important}.calendar-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:10px;margin-top:14px}.calendar-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}.calendar-controls{display:flex;flex-direction:column;gap:14px}.calendar-controls p{font-size:12px;margin:0}.calendar-controls .row{gap:8px}.calendar-controls button{font-size:11px}.calendar-controls label{flex:1}#combinedPanel #rankLimit{width:90px}#typeBreakdown{margin-bottom:16px}#typeBreakdown button{font-size:11px}#combinedRows button{font-size:11px;margin:3px}#overview.click-mode .metric:nth-child(n+3):after{content:'RECORDED IN SELECTED RANGE'}@media(max-width:1000px){.calendar-layout{grid-template-columns:1fr}}@media(max-width:760px){#calendarPanel{padding:12px}#combinedPanel table{min-width:650px}}
-#status{overflow-wrap:anywhere}</style><header><strong><span>C</span>Campaign <small style="color:#adc5d2;font-weight:400"> / Insights</small></strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Campaigns</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Analytics</button><button id="navTemplates"><span class="nav-icon">▤</span>Email templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Connection</button></nav><span>LOCAL WORKSPACE<br>1.1.1 BETA · SGT</span></header><main>
+#status{overflow-wrap:anywhere}.type-3{background:#b36832!important}.type-4{background:#78649b!important}.type-5{background:#68747f!important}#reviewBody td{max-width:340px;overflow-wrap:anywhere;white-space:normal}#weeklyPanel h2{margin-top:24px}</style><header><strong><span>C</span>Campaign <small style="color:#adc5d2;font-weight:400"> / Insights</small></strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Campaigns</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Analytics</button><button id="navTemplates"><span class="nav-icon">▤</span>Email templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Connection</button></nav><span>LOCAL WORKSPACE<br>1.12 BETA · v1.1.2 · SGT</span></header><main>
 <div class="hero"><div><div class="eyebrow">Campaign workspace</div><h1>Campaign performance</h1><p>Review campaign activity and prioritise follow-ups.</p></div><div class="row"><button class="secondary" id="templates">Email templates</button></div></div>
 <section style="padding:18px;margin-bottom:14px"><div class="row" id="controls">
 <button id="sync" data-mode="week">Sync 1 Week</button>
@@ -32,18 +32,39 @@ th{background:#f5f7f3;color:#758278;font-size:10px;letter-spacing:1px}td,th{padd
 <button class="secondary" id="stop" disabled>Stop Sync</button></div>
 <small>By send date · 5 or 22 business days in Singapore, including today on weekdays. Sync All refreshes the entire history.</small>
 <details><summary>Database check before sync</summary><p id="dbStats">Runs before each download.</p></details></section>
-<details id="connection"><summary>Mailchimp connection <span class="badge" id="connectionBadge">Key required for sync</span></summary><div class="row"><label>API key<input id="key" type="password" placeholder="Enter your Mailchimp API key" aria-label="Mailchimp API key" style="width:340px"></label><button id="connect">Use key</button><button id="delete">Delete local data</button></div><small>Your key stays in memory. Connecting verifies your account. Choose a sync window to download campaigns.</small></details><div id="status" role="status" style="margin-bottom:24px"></div>
+<details id="connection"><summary>Mailchimp connection <span class="badge" id="connectionBadge">Key required for sync</span></summary><div class="row"><label>API key<input id="key" type="password" placeholder="Enter your Mailchimp API key" aria-label="Mailchimp API key" style="width:340px"></label><button id="connect">Use key</button><button id="apiTest" class="secondary">Test API</button><button id="delete">Delete local data</button></div><small>Test API samples one sent campaign using read-only requests. No reports are saved. Your key stays in memory. Connecting verifies your account. Choose a sync window to download campaigns.</small><p id="apiResult" role="status"></p></details><div id="status" role="status" style="margin-bottom:24px"></div>
 <div id="syncProgress"></div><div class="metrics" id="overview"></div>
 <section id="globalFilters"></section><section id="campaignList"><div class="section-head"><div><h2>Campaigns <span class="count" id="campaignCount"></span></h2><p>Campaigns and click counts follow the calendar measure. Delivered and open totals remain lifetime metrics.</p></div><span class="badge" id="orderBadge">Earliest first</span></div><div class="row filters"><label>Audience <select id="audience"></select></label><label>Reporting week<select id="reportWeek"><option value="">All weeks</option></select></label><label>Find a campaign <input id="search" placeholder="Search campaign names…"></label><label>Sort by <select id="sort"><option value="sent" selected>Earliest sent first</option><option value="clicks">Most clicks</option></select></label></div><div class="scroll"><table><thead><tr><th>Campaign</th><th>Reporting date · SGT</th><th>Delivered</th><th>Total clicks</th><th>Explore</th></tr></thead><tbody id="campaigns"></tbody></table></div><div id="empty"></div><div class="row pager"><button id="prevPage" class="secondary">← Previous</button><span id="pageLabel"></span><button id="nextPage" class="secondary">Next →</button><label>Per page<select id="pageSize"><option>10</option><option>25</option><option>50</option></select></label></div></section>
-<section id="detail" hidden></section><section id="weeklyPanel"><div id="trendCharts"></div><div class="eyebrow">Patterns over time</div><h2>Weekly engagement</h2><p class="muted">Weekday clicks by actual Singapore time across all send dates. The date range limits activity and can show a partial week. Weekend clicks are excluded. Older campaigns outside the sync window may have newer clicks that have not been retrieved. Rankings include excluded contacts and are not permission to contact or evidence of investment suitability.</p>
+<section id="detail" hidden></section><section id="weeklyPanel"><div class="eyebrow">Audience intelligence</div>
+<h2>Campaign type performance</h2>
+<p>Lifetime unique opens and clickers per delivered email, grouped by send date and title or subject. Uses the audience, search, type and date filters above, even in click-date mode. Campaigns missing totals are omitted.</p>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Campaigns</th><th>Delivered</th><th>Open rate</th><th>Click rate</th></tr></thead><tbody id="performance"></tbody></table></div>
+<div class="section-head"><div><h2>Six-month review</h2><p>Uses only the audience filter. Includes weekends and recent activity on older sends. Runs locally without a Mailchimp connection.</p></div><button id="review">Run review</button></div>
+<p id="reviewStatus" role="status"></p>
+<div id="analysisResults" hidden>
+<div class="row"><label>Explore<select id="dimension"><option>Readers</option><option>Domain</option><option>Country</option><option>Time zone</option><option>Send hour (SGT)</option><option>Repeated links</option></select></label>
+<label id="readerFilter">Segment<select id="segment"><option>Active</option><option>Review inactivity</option><option>Limited history</option><option>Excluded or unknown status</option></select></label>
+<label>Find in results<input id="findRow" type="search" placeholder="Email, domain or link"></label>
+<button id="reviewCSV" class="secondary">Export filtered CSV</button></div>
+<p id="reviewNote"></p><small id="reviewCount"></small>
+<div class="scroll"><table><thead id="reviewHeaders"></thead><tbody id="reviewBody"></tbody></table></div>
+<p>Opens may be hidden or automated. Repeated clicks can come from scanners. Review any cleanup decision against current Mailchimp records. No contact is modified.</p></div>
+<div id="trendCharts"></div><div class="eyebrow">Patterns over time</div><h2>Weekly engagement</h2><p class="muted">Weekday clicks by actual Singapore time across all send dates. The date range limits activity and can show a partial week. Weekend clicks are excluded. Older campaigns outside the sync window may have newer clicks that have not been retrieved. Rankings include excluded contacts and are not permission to contact or evidence of investment suitability.</p>
 <div class="row"><label>Click week<select id="clickWeek"></select></label><button class="secondary" id="weeklyCSV">Export weekly CSV</button><span id="weeklyCount"></span></div>
 <div class="scroll"><table><thead><tr><th>Recipient</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Clicks</th><th>Campaigns</th><th>Links</th><th>Days</th><th>Latest · SGT</th></tr></thead><tbody id="weeklyPeople"></tbody></table></div><h3>Activity by campaign</h3><div class="scroll"><table><thead><tr><th>Monday–Friday</th><th>Campaign</th><th>Recorded opens</th><th>Recorded clicks</th></tr></thead><tbody id="weeks"></tbody></table></div></section><p class="muted footnote">Mailchimp tracking may include automated opens and clicks. Rankings are engagement signals, not proof of human interest.</p>
 </main><dialog id="editor"><h2>Email templates</h2><label>Template <select id="templateSelect"></select></label><input id="templateName" aria-label="Template name"><label>Campaign title / subject contains<input id="templateMatch" placeholder="e.g. structured note"></label><textarea id="templateBody" aria-label="Template body"></textarea><p>First matching template is selected automatically; otherwise the first template is used. Placeholders: {{first_name}}, {{name}}, {{campaign}}, {{email}}, {{link}}, {{date}}. Preview and edit before opening Outlook.</p><button id="newTemplate">New template</button> <button id="saveTemplate">Save</button> <button onclick="this.closest('dialog').close()">Close</button></dialog>
 <dialog id="draft" class="contact-panel"><h2>Contact & follow-up</h2><div id="contactActivity"></div><p>Select the appropriate sender in Outlook before sending.</p><label>To <input id="to" readonly></label><label>Subject <input id="subject"></label><label>Template <select id="draftTemplate"></select></label><textarea id="body" aria-label="Email body"></textarea><button id="outlook">Open Outlook draft</button> <button onclick="this.closest('dialog').close()">Close</button><p class="muted">Uses your default mail app; set Outlook as the Windows default. This creates a new message, not a threaded reply.</p></dialog>
 <script>
 let rangeStart='',rangeEnd='',rangeAnchor=null,calendarMonth=new Date(Date.now()+8*3600000).toISOString().slice(0,7);
-const campaignTypes=['Bespoke Structured Notes','Regular Structured Notes','Other'];
-function campaignType(c){const t=c.title.toLowerCase();return t.includes('bespoke')?campaignTypes[0]:/structured[ _-]*note|regular/.test(t)?campaignTypes[1]:campaignTypes[2]}
+const campaignTypes=['Bespoke Structured Notes','Regular Structured Notes','Commentary','Webinar','Factsheets','Other'];
+function campaignType(c){
+ const t=c.title+' '+(c.subject||'');
+ if(/webinar/i.test(t))return campaignTypes[3];
+ if(/commentary|market (update|outlook)/i.test(t))return campaignTypes[2];
+ if(/bespoke/i.test(t))return campaignTypes[0];
+ if(/(regular|normal|structured)[ _-]*(structured[ _-]*)?note/i.test(t))return campaignTypes[1];
+ return /fact[ _-]*sheet/i.test(t)?campaignTypes[4]:campaignTypes[5]
+}
 function inRange(date){return date!=='—'&&(!rangeStart||date>=rangeStart)&&(!rangeEnd||date<=rangeEnd)}
 function clickMode(){return $('dateMode').value==='clicks'}
 function scopedCampaign(c){if(!clickMode())return c;const people=c.people.map(p=>{const events=p.events.filter(e=>weekday(e.timestamp)>=0&&inRange(reportingDate(e.timestamp)));const clicks=events.filter(e=>e.action==='click');return {...p,events,clicks:clicks.length,links:new Set(clicks.map(e=>e.url).filter(Boolean)).size,latest:clicks.map(e=>e.timestamp).sort((a,b)=>Date.parse(a)-Date.parse(b)).at(-1)||''}});const linkMap=new Map();for(const p of people)for(const e of p.events.filter(e=>e.action==='click')){if(!linkMap.has(e.url))linkMap.set(e.url,{url:e.url,total_clicks:0,emails:new Set()});const x=linkMap.get(e.url);x.total_clicks++;x.emails.add(p.email.toLowerCase())}const links=[...linkMap.values()].map(x=>({url:x.url,total_clicks:x.total_clicks,unique_clicks:x.emails.size}));return {...c,people,links,report:{...c.report,clicks:{...c.report.clicks,clicks_total:people.reduce((n,p)=>n+p.clicks,0),unique_subscriber_clicks:people.filter(p=>p.clicks).length}}}}
@@ -100,7 +121,7 @@ async function refresh(){
  if(refreshing){reloadPending=true;return}
  refreshing=true;
  try{
- const meta=await api('data');
+ clearReview();const meta=await api('data');
  data.state=meta.state;data.connected=meta.connected;updateStatus();
  if(meta.state.running)return;
  const campaigns=[];
@@ -126,7 +147,7 @@ async function pollStatus(){
  }catch(e){$('status').textContent=e.message}finally{polling=false}
 }
 
-function render(){renderCalendar();let cs=matchingCampaigns();renderCombined(cs);cs.sort((a,b)=>$('sort').value==='sent'?((Date.parse(a.sent)||0)-(Date.parse(b.sent)||0)):(b.report.clicks?.clicks_total||0)-(a.report.clicks?.clicks_total||0));$('empty').hidden=cs.length>0;$('empty').innerHTML=data.campaigns.length?'<strong>No matching campaigns</strong>Try another audience or search term.':'<strong>Your campaigns will appear here</strong>Add your API key above, then sync to get started.';$('campaignCount').textContent='('+cs.length+')';$('orderBadge').textContent=$('sort').value==='sent'?'Earliest first':'Most clicks';const total=(fn)=>cs.reduce((sum,c)=>sum+fn(c),0);$('overview').innerHTML=[['Campaigns in view',cs.length],['Emails delivered',total(delivered)],['Recorded clicks',total(c=>c.report.clicks?.clicks_total||0)],['Unique clickers across sends',total(c=>c.report.clicks?.unique_subscriber_clicks||0)]].map(([label,value])=>`<div class="metric">${label}<b>${value.toLocaleString('en-SG')}</b></div>`).join('');analytics(cs);$('trendCharts').hidden=clickMode();$('overview').classList.toggle('click-mode',clickMode());const size=Number($('pageSize').value)||10;const pages=Math.max(1,Math.ceil(cs.length/size));campaignPage=Math.min(campaignPage,pages-1);$('pageLabel').textContent=`Page ${campaignPage+1} of ${pages} · ${cs.length} campaigns`;$('prevPage').disabled=campaignPage===0;$('nextPage').disabled=campaignPage>=pages-1;$('campaigns').innerHTML=cs.slice(campaignPage*size,(campaignPage+1)*size).map(c=>`<tr><td>${esc(c.title)}${c.warnings?.length?`<small title="${esc(c.warnings.join('; '))}">⚠ Partial data</small>`:''}<small>${esc(c.subject||c.audience)}</small></td><td>${esc(reportingDate(c.sent))}<small title="Original send: ${esc(date(c.sent))}">Reporting week ${esc(week(c.sent))}</small></td><td>${delivered(c)}</td><td>${c.report.clicks?.clicks_total||0}</td><td><button data-id="${esc(c.id)}">Top recipients →</button></td></tr>`).join('');$('campaigns').querySelectorAll('button').forEach(b=>b.onclick=()=>{openReport(b.dataset.id)});weekly(filteredCampaigns());if(!cs.some(c=>c.id===selected))selected=null;detail()}
+function render(){typeSummary();renderCalendar();let cs=matchingCampaigns();renderCombined(cs);cs.sort((a,b)=>$('sort').value==='sent'?((Date.parse(a.sent)||0)-(Date.parse(b.sent)||0)):(b.report.clicks?.clicks_total||0)-(a.report.clicks?.clicks_total||0));$('empty').hidden=cs.length>0;$('empty').innerHTML=data.campaigns.length?'<strong>No matching campaigns</strong>Try another audience or search term.':'<strong>Your campaigns will appear here</strong>Add your API key above, then sync to get started.';$('campaignCount').textContent='('+cs.length+')';$('orderBadge').textContent=$('sort').value==='sent'?'Earliest first':'Most clicks';const total=(fn)=>cs.reduce((sum,c)=>sum+fn(c),0);$('overview').innerHTML=[['Campaigns in view',cs.length],['Emails delivered',total(delivered)],['Recorded clicks',total(c=>c.report.clicks?.clicks_total||0)],['Unique clickers across sends',total(c=>c.report.clicks?.unique_subscriber_clicks||0)]].map(([label,value])=>`<div class="metric">${label}<b>${value.toLocaleString('en-SG')}</b></div>`).join('');analytics(cs);$('trendCharts').hidden=clickMode();$('overview').classList.toggle('click-mode',clickMode());const size=Number($('pageSize').value)||10;const pages=Math.max(1,Math.ceil(cs.length/size));campaignPage=Math.min(campaignPage,pages-1);$('pageLabel').textContent=`Page ${campaignPage+1} of ${pages} · ${cs.length} campaigns`;$('prevPage').disabled=campaignPage===0;$('nextPage').disabled=campaignPage>=pages-1;$('campaigns').innerHTML=cs.slice(campaignPage*size,(campaignPage+1)*size).map(c=>`<tr><td>${esc(c.title)}${c.warnings?.length?`<small title="${esc(c.warnings.join('; '))}">⚠ Partial data</small>`:''}<small>${esc(c.subject||c.audience)}</small></td><td>${esc(reportingDate(c.sent))}<small title="Original send: ${esc(date(c.sent))}">Reporting week ${esc(week(c.sent))}</small></td><td>${delivered(c)}</td><td>${c.report.clicks?.clicks_total||0}</td><td><button data-id="${esc(c.id)}">Top recipients →</button></td></tr>`).join('');$('campaigns').querySelectorAll('button').forEach(b=>b.onclick=()=>{openReport(b.dataset.id)});weekly(filteredCampaigns());if(!cs.some(c=>c.id===selected))selected=null;detail()}
 let reportFilter=null, linkMetric='total_clicks';
 function flowModel(c){
  const unique=new Map();for(const p of c.people)unique.set(p.email.toLowerCase(),p);
@@ -243,6 +264,68 @@ function weekly(cs){
  picker.onchange()
 }
 $('weeklyCSV').onclick=()=>downloadCSV('weekly-clicks',[['Week','Rank','Name','Email','Mon','Tue','Wed','Thu','Fri','Clicks','Campaigns','Links','Days','Latest SGT'],...weeklyRows]);
+function typeSummary(){
+ const groups=new Map();
+ for(const c of filteredCampaigns()){
+  const n=delivered(c), o=c.report.opens?.unique_opens,k=c.report.clicks?.unique_subscriber_clicks;
+  if(!inRange(reportingDate(c.sent))||!Number.isFinite(o)||!Number.isFinite(k)||!n)continue;
+  const type=campaignType(c);
+  if(!groups.has(type))groups.set(type,{type,n:0,o:0,k:0,count:0});
+  const x=groups.get(type);x.n+=n;x.o+=o;x.k+=k;x.count++
+ }
+ $('performance').innerHTML=[...groups.values()].sort((a,b)=>b.k/b.n-a.k/a.n).map(x=>
+  `<tr><td>${esc(x.type)}</td><td>${x.count}</td><td>${x.n}</td><td>${(100*x.o/x.n).toFixed(1)}%</td><td>${(100*x.k/x.n).toFixed(1)}%</td></tr>`
+ ).join('')||'<tr><td colspan="5">No campaigns with delivery and engagement totals in this selection.</td></tr>';
+}
+let reviewData=null, reviewVersion=0;
+function clearReview(){
+ reviewVersion++;reviewData=null;$('analysisResults').hidden=true;
+ $('reviewBody').replaceChildren();$('reviewStatus').textContent='';$('reviewCSV').onclick=null
+}
+function drawReview(){
+ if(!reviewData)return;
+ const dim=$('dimension').value, readers=dim==='Readers', links=dim==='Repeated links';
+ $('readerFilter').hidden=!readers;
+ const heading=readers?['Segment','Audience','Name','Email','Recent sends','Active campaigns','Opens','Clicks','Latest SGT','Coverage gaps']:
+ links?['Email','Audience','Link','Clicks','Days','Campaigns','Latest SGT','Campaign titles']:
+ [dim,'Non-bounced sends','Opened','Clicked','Open %','Click %'];
+ let rows=readers?reviewData.readers.filter(r=>r[0]===$('segment').value):
+ links?reviewData.links:reviewData.trends.filter(r=>r[0]===dim).map(r=>r.slice(1));
+ const query=$('findRow').value.trim().toLowerCase();
+ if(query)rows=rows.filter(row=>row.join(' ').toLowerCase().includes(query));
+ $('reviewNote').textContent=readers?
+ 'Ranked by distinct campaigns opened or clicked, then clicks. Review inactivity requires six months of history, sends in six calendar months, confirmed open tracking, saved subscribed status and no observed opens or clicks. Pending retries, recent partial reports or reports over seven days old limit classification.':
+ links?'At least two clicks on the same link per contact and audience. Sorted by distinct Singapore dates. Common tracking parameters are ignored.':
+ 'Complete recent sends only. Counts are recipient–campaign pairs, ranked by number clicked. Compare rates alongside sample sizes. Public email domains can span firms. Location is a saved Mailchimp estimate. Send hour uses Singapore time and does not establish a best time.';
+ $('reviewHeaders').innerHTML='<tr>'+heading.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr>';
+ $('reviewCount').textContent=rows.length+' results'+(rows.length>250?' · First 250 displayed. CSV includes all filtered rows.':'');
+ $('reviewBody').innerHTML=rows.slice(0,250).map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('');
+ $('reviewCSV').disabled=!rows.length;
+ $('reviewCSV').onclick=()=>downloadCSV('six-month-review',[heading,...rows])
+}
+$('dimension').onchange=$('segment').onchange=()=>{$('findRow').value='';drawReview()};
+$('findRow').oninput=drawReview;
+$('audience').addEventListener('input',clearReview);
+$('review').onclick=async()=>{
+ clearReview();const version=reviewVersion;
+ $('review').disabled=true;$('reviewStatus').textContent='Reading saved campaigns…';
+ try{
+  const result=await api('review',{audience:$('audience').value});
+  if(version!==reviewVersion)return;
+  reviewData=result;
+  $('reviewStatus').textContent=`${result.start} to ${result.end} · ${result.sends} sends · ${result.partial} incomplete · ${result.stale} stale · ${result.pending} pending across all audiences`;
+  $('analysisResults').hidden=false;drawReview()
+ }catch(e){$('reviewStatus').textContent=e.message}
+ finally{$('review').disabled=false}
+};
+$('apiTest').onclick=async()=>{
+ $('apiTest').disabled=true;$('apiResult').textContent='Checking one sent campaign…';
+ try{
+  const result=await api('check',{});
+  $('apiResult').textContent=Object.entries(result).map(([name,status])=>name+' — '+status).join(' · ')
+ }catch(e){$('apiResult').textContent=e.message}
+ finally{$('apiTest').disabled=false}
+};
 function databasePanel(d){
  if(!d){$('dbStats').textContent='Runs before each download.';return}
  $('dbStats').textContent=`${d.writable?'Integrity, schema and initial write check OK':'Integrity and schema OK'} · ${d.total} campaigns · ${d.complete} complete · ${d.partial} partial · ${(d.size/1048576).toFixed(2)} MB · ${d.earliest||'—'} to ${d.latest||'—'} · Last successful sync before this run ${date(d.success)} · By year ${Object.entries(d.years).map(([y,n])=>y+' ('+n+')').join(', ')||'—'}`;
