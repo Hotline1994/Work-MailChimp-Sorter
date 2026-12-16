@@ -1,6 +1,6 @@
 # Campaign Insights 1.15 (v1.1.5)
 
-Internal beta for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
+Internal application for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
 ## Recover from SQLITE_READONLY
 
@@ -81,10 +81,10 @@ Business days are Monday through Friday in Singapore (UTC+8). Today counts on we
 
 Use only approved local storage. The database, local backups and CSV exports contain sensitive data and are unencrypted. Use one app instance per folder. The confirmed Delete local data action removes local reports, preferences, caches and templates. It does not securely erase files.
 
-The **source repository is public**. Never upload keys, production data, exports, real screenshots, client details or logs. Develop in a Codex Cloud branch using synthetic fixtures and a fresh empty data directory. Inspect the staged diff and new filenames before publishing. Keep main stable, review changes on the beta branch, update CHANGELOG.md and test before merging.
+The **source repository is public**. Never upload keys, production data, exports, real screenshots, client details or logs. Keep production data out of Codex Cloud. Inspect the staged diff and new filenames before publishing. Update CHANGELOG.md for releases and push directly to `main`.
 
 Run `python -m unittest discover -s tests -v`. For a larger synthetic check run `PYTHONPATH=. python tests/large_history.py` on Linux with at least 1.5 GB free. For browser tests install Playwright for Node and Chromium at `/usr/bin/chromium`, start `python app.py --no-browser` in an isolated checkout, then run each `node tests/browser_*.cjs` separately with APP_URL set to the printed URL. Browser fixtures intercept API requests.
 
 For an unsigned portable EXE, run the Windows desktop build workflow on the desired branch. It runs Python tests first. A local Windows build uses `python -m pip install pyinstaller==6.11.1` then `pyinstaller --noconfirm --onefile --name Campaign-Insights --add-data "index.html;." app.py`. Test the extracted EXE in a separate writable folder.
 
-See [architecture and beta checks](ARCHITECTURE.md) and [change history](CHANGELOG.md).
+See [architecture and release checks](ARCHITECTURE.md) and [change history](CHANGELOG.md).
