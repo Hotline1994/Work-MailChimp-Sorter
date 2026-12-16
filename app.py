@@ -75,19 +75,37 @@ def report(c):
     activity = pages('reports/' + cid + '/email-activity', 'emails')
     links = pages('reports/' + cid + '/click-details', 'urls_clicked')
     unsub = {required_field(x, 'email_address', 'campaign unsubscribes').lower() for x in pages('reports/' + cid + '/unsubscribed', 'unsubscribes')}
+    names = {}
+    first_names = {}
+    last_names = {}
+    list_id = c.get('recipients', {}).get('list_id')
+    if list_id:
+        for member in pages('lists/' + urllib.parse.quote(list_id, safe='') + '/members', 'members'):
+            fields = member.get('merge_fields', {})
+            last_names[member.get('email_address', '').lower()] = str(fields.get('LNAME') or '').strip()
+            first_names[member.get('email_address', '').lower()] = str(fields.get('FNAME') or '').strip()
+            names[member.get('email_address', '').lower()] = member.get('full_name') or ' '.join(str(fields.get(k) or '').strip() for k in ('FNAME', 'LNAME')).strip()
     people = []
     for p in activity:
         email = required_field(p, 'email_address', 'recipient activity')
         events = required_field(p, 'activity', 'recipient activity', list)
         clicks = [e for e in events if e.get('action') == 'click']
-        people.append({'email': email, 'clicks': len(clicks), 'links': len({e.get('url') for e in clicks}), 'latest': max((e.get('timestamp', '') for e in clicks), default=''), 'events': events, 'excluded': email.lower() in unsub or any(e.get('action') == 'bounce' for e in events)})
+        people.append({'email': email, 'name': names.get(email.lower(), p.get('full_name', '')), 'first_name': first_names.get(email.lower(), p.get('first_name', '')), 'last_name': last_names.get(email.lower(), p.get('last_name', '')), 'clicks': len(clicks), 'links': len({e.get('url') for e in clicks}), 'latest': max((e.get('timestamp', '') for e in clicks), default=''), 'events': events, 'excluded': email.lower() in unsub or any(e.get('action') == 'bounce' for e in events)})
     return {'id': c['id'], 'title': c.get('settings', {}).get('title') or r.get('campaign_title', ''), 'subject': c.get('settings', {}).get('subject_line', ''), 'audience': r.get('list_name') or c.get('recipients', {}).get('list_name', 'Unknown'), 'audience_id': c.get('recipients', {}).get('list_id', ''), 'sent': c.get('send_time', ''), 'report': r, 'people': people, 'links': links, 'synced': dt.datetime.now(dt.timezone.utc).isoformat()}
 
 def cutoff(now=None):
-    now = now or dt.datetime.now(dt.timezone.utc)
-    month = now.month - 2; year = now.year
-    if month <= 0: month += 12; year -= 1
-    return now.replace(year=year, month=month, day=min(now.day, calendar.monthrange(year, month)[1])).isoformat()
+    now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone(dt.timedelta(hours=8)))
+    # Include today's reporting day; weekend launches use Friday.
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    while start.weekday() >= 5:
+        start -= dt.timedelta(days=1)
+    remaining = 13
+    while remaining:
+        start -= dt.timedelta(days=1)
+        if start.weekday() < 5:
+            remaining -= 1
+    return start.isoformat()
+
 
 def error_message(error):
     # Never expose raw network exception text, headers, or response bodies.

@@ -6,8 +6,25 @@ from unittest.mock import patch
 import app
 
 class Tests(unittest.TestCase):
-    def test_month_boundary(self):
-        self.assertTrue(app.cutoff(dt.datetime(2026,4,30,tzinfo=dt.timezone.utc)).startswith('2026-02-28'))
+    def test_business_day_refresh_boundary(self):
+        self.assertEqual(app.cutoff(dt.datetime(2026,4,30,tzinfo=dt.timezone.utc)), '2026-04-13T00:00:00+08:00')
+        self.assertEqual(app.cutoff(dt.datetime(2026,12,13,16,tzinfo=dt.timezone.utc)), '2026-11-25T00:00:00+08:00')
+        self.assertEqual(app.cutoff(dt.datetime(2026,1,1,tzinfo=dt.timezone.utc)), '2025-12-15T00:00:00+08:00')
+
+    def test_weekend_refresh_uses_friday(self):
+        friday = app.cutoff(dt.datetime(2026,12,11,4,tzinfo=dt.timezone.utc))
+        for day in (12,13):
+            self.assertEqual(app.cutoff(dt.datetime(2026,12,day,4,tzinfo=dt.timezone.utc)), friday)
+        self.assertEqual(friday, '2026-11-24T00:00:00+08:00')
+
+    def test_recipient_names(self):
+        def pages(path, field):
+            return {'emails':[{'email_address':'a@example.com','activity':[]}], 'members':[{'email_address':'a@example.com','merge_fields':{'FNAME':'Alice','LNAME':'Tan'}}]}.get(field, [])
+        with patch.object(app,'api',return_value={}), patch.object(app,'pages',side_effect=pages):
+            person = app.report({'id':'1','recipients':{'list_id':'audience'}})['people'][0]
+            self.assertEqual(person['name'], 'Alice Tan')
+            self.assertEqual(person['first_name'], 'Alice')
+            self.assertEqual(person['last_name'], 'Tan')
     def test_pagination(self):
         with patch.object(app,'api',side_effect=[{'emails':[1,2],'total_items':3},{'emails':[3],'total_items':3}]):
             self.assertEqual(app.pages('x','emails'),[1,2,3])
