@@ -22,7 +22,12 @@ th{background:#f5f7f3;color:#758278;font-size:10px;letter-spacing:1px}td,th{padd
 @media(max-width:760px){#campaignList .scroll:has(table){max-height:none}#campaignList table,#campaignList tbody{display:block}#campaignList thead{display:none}#campaignList tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;margin-bottom:12px;padding:12px;gap:10px}#campaignList td{display:block;border:0;padding:0}#campaignList td:first-child{grid-column:1/-1;max-width:none;font-size:14px}#campaignList td:nth-child(2){grid-column:1/-1}#campaignList td:nth-child(3):before{content:'Delivered';display:block;color:var(--muted);font-size:10px}#campaignList td:nth-child(4):before{content:'Total clicks';display:block;color:var(--muted);font-size:10px}#campaignList td:last-child{grid-column:1/-1}#campaignList td button{width:100%}#recipientSection table{min-width:620px}.pager{justify-content:flex-start}.pager label{flex:0 0 auto!important;min-width:0!important}}
 
 .calendar-layout{display:grid;grid-template-columns:minmax(300px,1fr) 1fr;gap:32px}.calendar-head,#calendarGrid{display:grid;grid-template-columns:36px repeat(7,minmax(0,1fr));gap:4px}.calendar-head{font-size:10px;text-align:center;color:var(--muted);margin-bottom:8px}.calendar-day{min-height:48px;border-radius:7px;background:#f5f7f3;text-align:center}.calendar-day.outside{opacity:.5}.calendar-day.in-range{background:#d5e7c5}.day-pick{background:transparent;color:var(--ink);border:0;padding:5px;width:100%;font-size:12px}.day-pick:hover{background:#a9c995}.week-pick{font-size:10px;padding:2px;background:#edf1e9;color:#345b40;border:0}.campaign-dots{display:flex;justify-content:center;gap:3px;flex-wrap:wrap;padding:2px}.campaign-dot{width:10px;height:10px;min-width:10px;border:0;border-radius:50%;padding:0}.type-0{background:#8658ac!important}.type-1{background:#227b9a!important}.type-2{background:#ba742c!important}.calendar-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:10px;margin-top:14px}.calendar-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}.calendar-controls{display:flex;flex-direction:column;gap:14px}.calendar-controls p{font-size:12px;margin:0}.calendar-controls .row{gap:8px}.calendar-controls button{font-size:11px}.calendar-controls label{flex:1}#combinedPanel #rankLimit{width:90px}#typeBreakdown{margin-bottom:16px}#typeBreakdown button{font-size:11px}#combinedRows button{font-size:11px;margin:3px}#overview.click-mode .metric:nth-child(n+3):after{content:'RECORDED IN SELECTED RANGE'}@media(max-width:1000px){.calendar-layout{grid-template-columns:1fr}}@media(max-width:760px){#calendarPanel{padding:12px}#combinedPanel table{min-width:650px}}
-#status{overflow-wrap:anywhere}.type-3{background:#b36832!important}.type-4{background:#78649b!important}.type-5{background:#68747f!important}#reviewBody td{max-width:340px;overflow-wrap:anywhere;white-space:normal}#weeklyPanel h2{margin-top:24px}</style><header><strong><span>C</span>Campaign <small style="color:#adc5d2;font-weight:400"> / Insights</small></strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Campaigns</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Analytics</button><button id="navTemplates"><span class="nav-icon">▤</span>Email templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Connection</button></nav><span>LOCAL WORKSPACE<br>1.13 BETA · v1.1.3 · SGT</span></header><main>
+#status{overflow-wrap:anywhere}.type-3{background:#b36832!important}.type-4{background:#78649b!important}.type-5{background:#68747f!important}#reviewBody td{max-width:340px;overflow-wrap:anywhere;white-space:normal}#weeklyPanel h2{margin-top:24px}#segmentCounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:16px 0}
+#segmentCounts button{display:grid;gap:6px;text-align:left;white-space:normal;background:#f4f7f3;color:#244938;border:1px solid #dce5dc;padding:12px;font-size:12px}
+#segmentCounts button[aria-pressed=true]{background:#235a46;color:white}
+#segmentCounts strong{font-size:22px}#segmentCounts[hidden]{display:none}
+#reviewBody td:nth-child(10){min-width:220px}
+</style><header><strong><span>C</span>Campaign <small style="color:#adc5d2;font-weight:400"> / Insights</small></strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Campaigns</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Analytics</button><button id="navTemplates"><span class="nav-icon">▤</span>Email templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Connection</button></nav><span>LOCAL WORKSPACE<br>1.14 BETA · v1.1.4 · SGT</span></header><main>
 <div class="hero"><div><div class="eyebrow">Campaign workspace</div><h1>Campaign performance</h1><p>Review campaign activity and prioritise follow-ups.</p></div><div class="row"><button class="secondary" id="templates">Email templates</button></div></div>
 <section style="padding:18px;margin-bottom:14px"><div class="row" id="controls">
 <button id="sync" data-mode="week">Sync 1 Week</button>
@@ -42,8 +47,9 @@ th{background:#f5f7f3;color:#758278;font-size:10px;letter-spacing:1px}td,th{padd
 <div class="section-head"><div><h2>Six-month review</h2><p>Uses only the audience filter. Includes weekends and recent activity on older sends. Runs locally without a Mailchimp connection.</p></div><button id="review">Run review</button></div>
 <p id="reviewStatus" role="status"></p>
 <div id="analysisResults" hidden>
+<div id="segmentCounts" aria-label="Reader segments"></div>
 <div class="row"><label>Explore<select id="dimension"><option>Readers</option><option>Domain</option><option>Country</option><option>Time zone</option><option>Send hour (SGT)</option><option>Repeated links</option></select></label>
-<label id="readerFilter">Segment<select id="segment"><option>Active</option><option>Review inactivity</option><option>Limited history</option><option>Excluded or unknown status</option></select></label>
+<label id="readerFilter">Segment<select id="segment"><option value="">All readers</option><option>Highly engaged</option><option>Active</option><option>Declining</option><option>Dormant</option><option value="Review inactivity">Cold · review only</option><option>Limited history</option><option>Excluded or unknown status</option></select></label>
 <label>Find in results<input id="findRow" type="search" placeholder="Email, domain or link"></label>
 <button id="reviewCSV" class="secondary">Export filtered CSV</button></div>
 <p id="reviewNote"></p><small id="reviewCount"></small>
@@ -310,21 +316,35 @@ function typeSummary(){
 let reviewData=null, reviewVersion=0;
 function clearReview(){
  reviewVersion++;reviewData=null;$('analysisResults').hidden=true;
- $('reviewBody').replaceChildren();$('reviewStatus').textContent='';$('reviewCSV').onclick=null
+ $('segmentCounts').replaceChildren();$('reviewBody').replaceChildren();$('reviewStatus').textContent='';$('reviewCSV').onclick=null
 }
 function drawReview(){
  if(!reviewData)return;
  const dim=$('dimension').value, readers=dim==='Readers', links=dim==='Repeated links';
  $('readerFilter').hidden=!readers;
- const heading=readers?['Segment','Audience','Name','Email','Recent sends','Active campaigns','Opens','Clicks','Latest SGT','Coverage gaps']:
+ const cards=$('segmentCounts');
+ cards.hidden=!readers;
+ if(readers && !cards.childElementCount){
+  const counts=new Map();
+  for(const [segment] of reviewData.readers)counts.set(segment,(counts.get(segment)||0)+1);
+  for(const option of $('segment').options){
+   const button=document.createElement('button');
+   button.type='button';button.dataset.segment=option.value;
+   button.innerHTML='<strong>'+Number(option.value?counts.get(option.value)||0:reviewData.readers.length).toLocaleString('en-SG')+'</strong>'+esc(option.text);
+   button.onclick=()=>{$('segment').value=option.value;$('findRow').value='';drawReview()};
+   cards.appendChild(button)
+  }
+ }
+ for(const card of cards.children)card.setAttribute('aria-pressed',String(card.dataset.segment===$('segment').value));
+ const heading=readers?['Segment','Audience','Name','Email','Recent sends','Active campaigns','Opens','Clicks','Latest SGT','Reason','Active days · 90d','Active campaigns · last 45d','Active campaigns · prior 45d','Sends · last 45d','Sends · prior 45d','Saved status']:
  links?['Email','Audience','Link','Clicks','Days','Campaigns','Latest SGT','Campaign titles']:
  [dim,'Non-bounced sends','Opened','Clicked','Open %','Click %'];
- let rows=readers?reviewData.readers.filter(r=>r[0]===$('segment').value):
+ let rows=readers?reviewData.readers.filter(r=>!$('segment').value||r[0]===$('segment').value):
  links?reviewData.links:reviewData.trends.filter(r=>r[0]===dim).map(r=>r.slice(1));
  const query=$('findRow').value.trim().toLowerCase();
  if(query)rows=rows.filter(row=>row.join(' ').toLowerCase().includes(query));
  $('reviewNote').textContent=readers?
- 'Ranked by distinct campaigns opened or clicked, then clicks. Review inactivity requires six months of history, sends in six calendar months, confirmed open tracking, saved subscribed status and no observed opens or clicks. Pending retries, recent partial reports or reports over seven days old limit classification.':
+ 'Select a segment to filter. Counts are per audience before text search. Highly engaged requires activity on three campaigns and three days in 90 days, including the last 30. Declining compares two 45-day periods. Dormant starts at 90 days. Cold requires six months without recorded activity and sufficient history. Check each reason before acting.':
  links?'At least two clicks on the same link per contact and audience. Sorted by distinct Singapore dates. Common tracking parameters are ignored.':
  'Complete recent sends only. Counts are recipient–campaign pairs, ranked by number clicked. Compare rates alongside sample sizes. Public email domains can span firms. Location is a saved Mailchimp estimate. Send hour uses Singapore time and does not establish a best time.';
  $('reviewHeaders').innerHTML='<tr>'+heading.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr>';
@@ -342,7 +362,7 @@ $('review').onclick=async()=>{
  try{
   const result=await api('review',{audience:$('audience').value});
   if(version!==reviewVersion)return;
-  reviewData=result;
+  reviewData=result;$('findRow').value='';
   $('reviewStatus').textContent=`${result.start} to ${result.end} · ${result.sends} sends · ${result.partial} incomplete · ${result.stale} stale · ${result.pending} pending across all audiences`;
   $('analysisResults').hidden=false;drawReview()
  }catch(e){$('reviewStatus').textContent=e.message}

@@ -1,4 +1,4 @@
-# Campaign Insights 1.13 (v1.1.3)
+# Campaign Insights 1.14 (v1.1.4)
 
 Internal beta for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
@@ -9,7 +9,7 @@ Internal beta for Windows. This local application reads Mailchimp Marketing API 
 3. Run Check-Database.bat in the copy. This offline check needs no API key. It checks file access, opens the existing database, attempts a temporary settings insert and rolls it back. It displays the database path and counts. No permissions are changed. Stop if the count or location is unexpected.
 4. Once the check passes, launch the copy, reconnect and choose **Retry Failed / Partial**. If the original attempt failed before recording the queue, repeat the intended small window. The check cannot guarantee that write access will persist.
 
-## Install or upgrade from 1.0.3, 1.1.0, 1.1.1 or 1.1.2
+## Install or upgrade from 1.0.3, 1.1.0, 1.1.1, 1.1.2 or 1.1.3
 
 1. Close the app and its console. Back up the **entire folder**, including data and any SQLite sidecar files, on authorised storage. Keep the backup separate.
 2. Extract the ZIP. For an upgrade copy only `app.py`, `index.html`, `Start-Mailchimp.bat` and `Check-Database.bat` into the original writable program folder. Leave `data` intact. For a first install put these four files together.
@@ -28,6 +28,19 @@ Use your usual sync window. All selected campaigns still refresh, even if totals
 ## Test API locally
 
 With an authorised account, select Connection, Use key, then Test API. The diagnostic reads the latest listed sent campaign and at most one row per supplementary endpoint. It does not sync campaigns, change Mailchimp records or save the samples. The result line contains only fixed endpoint labels and statuses. Share just that line for troubleshooting. Do not upload screenshots containing campaign data, keys, network traces, databases or exports. OK means the sampled fields were readable. It does not establish that every campaign will sync.
+
+## Reader segments in 1.14
+
+Select Analytics → Run review → Readers. Select a segment count to filter, then search or export the filtered results. Counts are per audience before search. The table and CSV include the reason, saved status, activity days, campaign counts and sending opportunities. Windows use Singapore calendar days including today.
+
+- Excluded or unknown status covers excluded recipients and anyone without a saved subscribed status, even with observed activity.
+- Cold · review only is labelled Review inactivity in the data. It requires the six-month evidence described below.
+- Dormant means the last observed activity was at least 90 days ago but within six months, with at least two sends in the past 90 days.
+- Declining means active campaign count dropped by at least half from the previous 45 days to the latest 45 days. Both periods require at least two sends, and the previous period requires two active campaigns. Fewer sends can affect this count.
+- Highly engaged requires activity across three or more distinct campaigns and three or more dates in the last 90 days, including activity within 30 days. Declining takes precedence.
+- Active covers other recorded engagement in the last 90 days. Limited history is used where evidence for inactivity is inadequate. Coverage gaps block declining, dormant and cold classifications.
+
+These are initial review thresholds. No records are modified. Verify source reports and current consent before any action.
 
 ## Analytics
 

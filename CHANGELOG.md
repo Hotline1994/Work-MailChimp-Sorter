@@ -1,5 +1,10 @@
 # Change history
 
+## 1.1.4 — tracking label 1.14
+
+- Added reader segment counts, filtering, activity comparisons and reasons on screen and in CSV.
+- Preserved the sync options and SQLite layout. This beta is for manual validation.
+
 ## 1.1.3 — tracking label 1.13
 
 - Parallel report requests and bounded activity prefetch, gzip negotiation, shared rate-limit handling and one prepared member lookup per audience per sync.

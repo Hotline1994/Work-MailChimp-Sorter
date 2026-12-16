@@ -828,6 +828,35 @@ def review_payload(audience):
     return REVIEW_CACHE[key]
 
 
+def engagement_segment(x, today, gaps):
+    """Classify observed behaviour per audience, keeping negative evidence conservative."""
+    if x['excluded'] or x['status'] != 'subscribed':
+        return 'Excluded or unknown status', 'Verify status and exclusions before any action.'
+    if not x['active']:
+        if not x['history']:
+            gaps.append('under six months observed')
+        if len(x['months']) < 6:
+            gaps.append('sends in fewer than six months')
+        if gaps:
+            return 'Limited history', ', '.join(gaps)
+        return 'Review inactivity', 'No recorded opens or clicks in six months. Verify manually.'
+
+    age = (today - dt.date.fromisoformat(x['last'][:10])).days
+    if age >= 90:
+        if sum(x['opportunities']) < 2:
+            gaps.append('fewer than two sends in 90 days')
+        if gaps:
+            return 'Limited history', ', '.join(gaps)
+        return 'Dormant', 'Last activity at least 90 days ago, within the six-month window.'
+
+    current, previous = x['activity_windows']
+    if not gaps and min(x['opportunities']) >= 2 and previous >= 2 and current*2 <= previous:
+        return 'Declining', 'Active campaigns fell by at least half across the two 45-day periods.'
+    if x['recent_campaigns'] >= 3 and len(x['recent_days']) >= 3 and age < 30:
+        return 'Highly engaged', 'At least three campaigns and three days in 90 days, active in the last 30.'
+    return 'Active', 'Recorded an open or click within 90 days.'
+
+
 def reader_review(audience='', now=None):
     now = (now or dt.datetime.now(SGT)).astimezone(SGT)
     today = now.date()
@@ -844,7 +873,7 @@ def reader_review(audience='', now=None):
                 continue
             sent, synced = instant(c.get('sent')), instant(c.get('synced'))
             recent = bool(sent and start <= sent.date() <= today)
-            partial = bool(c.get('warnings') or c.get('unresolved') or cid in pending or not sent)
+            partial = bool(c.get('warnings') or c.get('unresolved') or c.get('partial') or cid in pending or not sent)
             if recent:
                 sends += 1
                 incomplete += int(partial)
@@ -860,7 +889,7 @@ def reader_review(audience='', now=None):
                     if e.get('action') not in ('open','click'):
                         continue
                     when = instant(e.get('timestamp'))
-                    if not when:
+                    if not when or when > now:
                         invalid = True
                     elif start <= when.date() and when <= now:
                         events.append((when,e))
@@ -868,21 +897,30 @@ def reader_review(audience='', now=None):
                     continue
                 x = readers.setdefault(key,dict(name='',audience=c.get('audience',''),email=email,
                     sends=0, opens=0, clicks=0, active=0, last='', history=False, uncertain=False,
-                    months=set(),status=None,stamp='', excluded=False))
+                    months=set(),status=None,stamp='', excluded=False,
+                    recent_days=set(),recent_campaigns=0,activity_windows=[0,0],opportunities=[0,0]))
                 if sent and sent.date() <= start:
                     x['history'] = True
-                if invalid or (recent and (partial or c.get('open_tracking') is not True)):
+                if invalid or not sent or (recent and (partial or c.get('open_tracking') is not True)):
                     x['uncertain'] = True
                 if recent:
                     x['sends'] += 1
                     x['months'].add(sent.strftime('%Y-%m'))
-                    x['excluded'] |= bool(p.get('excluded'))
+                    x['excluded'] |= bool(p.get('excluded')) or any(e.get('action')=='bounce' for e in p['events'])
+                    send_age = (today-sent.date()).days
+                    if 0 <= send_age < 90:
+                        x['opportunities'][send_age // 45] += 1
                 if c.get('synced','') >= x['stamp']:
                     x.update(name=p.get('name') or x['name'],status=p.get('status'),stamp=c.get('synced',''))
                 if events:
                     x['active'] += 1
                 opened = clicked = False
+                windows = set()
                 for when,e in events:
+                    age = (today-when.date()).days
+                    if age < 90:
+                        x['recent_days'].add(when.date())
+                        windows.add(age // 45)
                     x['last'] = max(x['last'],when.isoformat())
                     if e['action']=='open':
                         x['opens'] += 1
@@ -898,6 +936,10 @@ def reader_review(audience='', now=None):
                             r['days'].add(when.date())
                             r['campaigns'][cid] = c.get('title') or 'Untitled'
                             r['last'] = max(r['last'],when.isoformat())
+                if windows:
+                    x['recent_campaigns'] += 1
+                for window in windows:
+                    x['activity_windows'][window] += 1
                 if recent and not partial and not any(e.get('action')=='bounce' for e in p['events']):
                     for dimension, label in [('Domain',email.rpartition('@')[2]),('Country',p.get('country')),
                                              ('Time zone',p.get('timezone')),('Send hour (SGT)',sent.strftime('%H:00'))]:
@@ -907,23 +949,17 @@ def reader_review(audience='', now=None):
                         g[2] += int(clicked)
     rows = []
     for x in readers.values():
-        months = len(x.pop('months'))
         if not x['sends'] and not x['active']:
             continue
-        reason = ''
-        if x['active']:
-            segment = 'Active'
-        elif x['excluded'] or x['status'] != 'subscribed':
-            segment = 'Excluded or unknown status'
-        elif x['uncertain'] or not x['history'] or months < 6 or incomplete or stale or pending:
-            segment = 'Limited history'
-            reason = ', '.join(label for flag,label in [
-                (x['uncertain'],'tracking or activity gaps'), (not x['history'],'under six months observed'),
-                (months < 6,'sends in fewer than six months'), (incomplete,'partial reports'),
-                (stale,'stale reports'), (pending,'pending retries')] if flag)
-        else:
-            segment = 'Review inactivity'
-        rows.append([segment,x['audience'],x['name'],x['email'],x['sends'],x['active'],x['opens'],x['clicks'],x['last'],reason])
+        gaps = [label for flag,label in [
+            (x['uncertain'],'tracking or activity gaps'), (incomplete,'partial reports'),
+            (stale,'stale reports'), (pending,'pending retries')] if flag]
+        segment, reason = engagement_segment(x,today,gaps)
+        if gaps and segment in ('Active','Highly engaged'):
+            reason += ' Coverage gaps include ' + ', '.join(gaps) + '.'
+        rows.append([segment,x['audience'],x['name'],x['email'],x['sends'],x['active'],
+                     x['opens'],x['clicks'],x['last'],reason,len(x['recent_days']),
+                     *x['activity_windows'],*x['opportunities'],x['status'] or 'Unknown'])
     rows.sort(key=lambda r:(-r[5],-r[7],-r[6],r[3]))
     links = [[r['email'],r['audience'],r['url'],r['clicks'],len(r['days']),len(r['campaigns']),r['last'], ' | '.join(r['campaigns'].values())]
              for r in repeated.values() if r['clicks']>1]
