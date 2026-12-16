@@ -1,5 +1,12 @@
 # Change history
 
+## 1.1.3 — tracking label 1.13
+
+- Parallel report requests and bounded activity prefetch, gzip negotiation, shared rate-limit handling and one prepared member lookup per audience per sync.
+- Sync progress shows elapsed time, preflight and save timings, request counts, retries and aggregate endpoint timings.
+- Added a local campaign index and cached dashboard summaries. The browser reloads only changed campaigns. Hidden analytics wait until requested.
+- Campaign date sorting now starts with the most recent send. Most clicks remains available.
+
 ## 1.1.2 — tracking label 1.12
 
 - Added a local, read-only API diagnostic with redacted results.

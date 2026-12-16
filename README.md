@@ -1,4 +1,4 @@
-# Campaign Insights 1.12 (v1.1.2)
+# Campaign Insights 1.13 (v1.1.3)
 
 Internal beta for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
@@ -9,15 +9,21 @@ Internal beta for Windows. This local application reads Mailchimp Marketing API 
 3. Run Check-Database.bat in the copy. This offline check needs no API key. It checks file access, opens the existing database, attempts a temporary settings insert and rolls it back. It displays the database path and counts. No permissions are changed. Stop if the count or location is unexpected.
 4. Once the check passes, launch the copy, reconnect and choose **Retry Failed / Partial**. If the original attempt failed before recording the queue, repeat the intended small window. The check cannot guarantee that write access will persist.
 
-## Install or upgrade from 1.0.3, 1.1.0 or 1.1.1
+## Install or upgrade from 1.0.3, 1.1.0, 1.1.1 or 1.1.2
 
 1. Close the app and its console. Back up the **entire folder**, including data and any SQLite sidecar files, on authorised storage. Keep the backup separate.
-2. Extract the ZIP. For an upgrade copy only `app.py`, `index.html` `Start-Mailchimp.bat` and `Check-Database.bat` into the original writable program folder. Leave `data` intact. For a first install put these four files together.
+2. Extract the ZIP. For an upgrade copy only `app.py`, `index.html`, `Start-Mailchimp.bat` and `Check-Database.bat` into the original writable program folder. Leave `data` intact. For a first install put these four files together.
 3. Install Python 3.12 or newer. Double-click `Start-Mailchimp.bat` or run `python app.py`. Keep the console open during use. No runtime dependencies are required.
 4. Check the existing campaigns before syncing. If an existing database appears empty, close the app and verify its folder. Do not start a historical import to fix a path problem.
 5. Open Connection and enter your key locally. This verifies the account and keeps the key in memory until exit. Start small with **Sync 1 Week**. Expand the database check and inspect partial or failed campaigns.
 
-The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate 1.0.3 backup. Keep newer history separately.
+The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate pre-upgrade backup. Keep newer history separately.
+
+## Faster sync and loading
+
+The first launch builds a local index and dashboard summaries from the existing database. Allow space for these derived records and SQLite sidecars. No Mailchimp reimport is needed. Later launches reuse them. Date sorting shows newest sends first. If your saved sort is Most clicks, choose Newest sent first once.
+
+Use your usual sync window. All selected campaigns still refresh, even if totals look unchanged. The panel shows elapsed time, database checks, campaign saves, API attempts and retries. Expand **API timing by endpoint** to see where waiting occurs. Times overlap. For troubleshooting share only these numbers and endpoint labels. Campaign lists, database paths and failure details can contain private information.
 
 ## Test API locally
 

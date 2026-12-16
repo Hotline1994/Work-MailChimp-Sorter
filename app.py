@@ -3,6 +3,7 @@ import base64, calendar, concurrent.futures, datetime as dt, hashlib, json, os, 
 import http.client
 import ssl
 import random
+import gzip
 from collections import Counter
 from contextlib import contextmanager, ExitStack
 from email.utils import parsedate_to_datetime
@@ -18,6 +19,13 @@ KEY = ''
 LOCK = threading.Lock()
 STATE = {'running': False, 'message': 'Ready'}
 MEMBER_LOCK = threading.Lock()
+MEMBER_LOCKS = {}
+ENDPOINTS = None
+PREFETCH = None
+REQUEST_LIMIT = threading.BoundedSemaphore(6)
+METRICS_LOCK = threading.Lock()
+THROTTLE_UNTIL = 0.0
+SYNC_START = None
 MEMBER_CACHE = None
 
 STOP = threading.Event()
@@ -74,6 +82,63 @@ def initialize():
         db.execute('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
         db.execute('CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, data TEXT NOT NULL)')
 
+        # Keep raw snapshots authoritative even if an older app writes the file.
+        db.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS campaign_index (
+                id TEXT PRIMARY KEY, revision TEXT NOT NULL, title TEXT,
+                sent TEXT, partial INTEGER, summary TEXT
+            );
+            CREATE TRIGGER IF NOT EXISTS index_campaign_insert AFTER INSERT ON campaigns
+            BEGIN
+                DELETE FROM campaign_index WHERE id=NEW.id;
+                INSERT INTO campaign_index(id,revision) VALUES(NEW.id,hex(randomblob(12)));
+            END;
+            CREATE TRIGGER IF NOT EXISTS index_campaign_update AFTER UPDATE ON campaigns
+            BEGIN
+                DELETE FROM campaign_index WHERE id=OLD.id OR id=NEW.id;
+                INSERT INTO campaign_index(id,revision) VALUES(NEW.id,hex(randomblob(12)));
+            END;
+            CREATE TRIGGER IF NOT EXISTS index_campaign_delete AFTER DELETE ON campaigns
+            BEGIN
+                DELETE FROM campaign_index WHERE id=OLD.id;
+            END;
+            INSERT OR IGNORE INTO campaign_index(id,revision)
+                SELECT id,hex(randomblob(12)) FROM campaigns;
+            COMMIT;
+        """)
+
+
+def validate_snapshot(cid,item):
+    if (not isinstance(item,dict) or item.get('id') != cid or
+            not isinstance(item.get('people'),list) or not isinstance(item.get('report'),dict)):
+        raise ValueError('Unsupported campaign record. Sync blocked.')
+    return (item.get('title') or cid, item.get('sent') or '',
+            int(bool(item.get('warnings') or item.get('unresolved') or item.get('partial'))))
+
+
+def summary_batch(db, ids):
+    # The version check prevents a slow overview read from overwriting a newer sync.
+    results, changes = [], []
+    for cid in ids:
+        row = db.execute('SELECT revision,summary FROM campaign_index WHERE id=?',(cid,)).fetchone()
+        if not row:
+            continue
+        revision, raw = row
+        if raw is None:
+            source = db.execute('SELECT data FROM campaigns WHERE id=?',(cid,)).fetchone()
+            if not source:
+                continue
+            item = json.loads(source[0])
+            metadata = validate_snapshot(cid,item)
+            raw = json.dumps(overview(item),separators=(',',':'))
+            changes.append((*metadata,raw,cid,revision))
+        results.append(raw)
+    if changes:
+        db.executemany('''UPDATE campaign_index SET title=?,sent=?,partial=?,summary=?
+                          WHERE id=? AND revision=?''',changes)
+    return '['+','.join(results)+']'
+
 
 def check_writable(db):
     """Exercise the main database writer without committing a probe row."""
@@ -125,22 +190,69 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 HTTP = urllib.request.build_opener(NoRedirect)
 
+def sync_status():
+    started = SYNC_START
+    if not STATE.get('running') and not STATE.get('finished_at'):
+        return setting('last_sync',STATE)
+    result = STATE.copy()
+    if started is not None:
+        result['elapsed'] = round(time.monotonic()-started, 2)
+    return result
+
+
+@contextmanager
+def request_timer(path, attempt):
+    if SYNC_START is None:
+        yield
+        return
+    endpoint = path.split('/')[-1]
+    if endpoint not in ('email-activity','members','sent-to','click-details','unsubscribed'):
+        endpoint = 'reports' if path.startswith('reports/') else ('campaigns' if path else 'account')
+    with METRICS_LOCK:
+        STATE['requests'] += 1
+        STATE['retries'] += int(attempt > 0)
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        with METRICS_LOCK:
+            metrics = STATE['endpoints'].copy()
+            count, seconds = metrics.get(endpoint,(0,0))
+            metrics[endpoint] = (count+1,round(seconds+time.monotonic()-started,3))
+            STATE['endpoints'] = metrics
+
+
 def api(path, params=None):
     if not re.fullmatch(r'[A-Za-z0-9]+-us\d+', KEY):
         raise ValueError('Enter a valid Mailchimp API key ending in -usXX.')
     url = 'https://' + KEY.rsplit('-', 1)[1] + '.api.mailchimp.com/3.0/' + path
     if params: url += '?' + urllib.parse.urlencode(params)
     auth = base64.b64encode(('local:' + KEY).encode()).decode()
+    global THROTTLE_UNTIL
     for attempt in range(5):
         check_stop()
         try:
-            with HTTP.open(urllib.request.Request(url, headers={'Authorization': 'Basic ' + auth}), timeout=60) as response:
-                return json.load(response)
+            with REQUEST_LIMIT:
+                while THROTTLE_UNTIL > time.monotonic():
+                    STOP.wait(THROTTLE_UNTIL-time.monotonic())
+                    check_stop()
+                check_stop()
+                request = urllib.request.Request(url, headers={'Authorization':'Basic '+auth, 'Accept-Encoding':'gzip'})
+                with request_timer(path,attempt), HTTP.open(request, timeout=60) as response:
+                    if getattr(response,'headers',{}).get('Content-Encoding','').lower() == 'gzip':
+                        with gzip.GzipFile(fileobj=response) as stream:
+                            return json.load(stream)
+                    return json.load(response)
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and attempt < 4:
-                STOP.wait(retry_delay(e.headers, attempt)); continue
+                delay = retry_delay(e.headers, attempt)
+                if e.code == 429:
+                    with METRICS_LOCK:
+                        THROTTLE_UNTIL = max(THROTTLE_UNTIL,time.monotonic()+delay)
+                STOP.wait(delay)
+                continue
             raise ValueError(f'Mailchimp HTTP {e.code} at /{path}.') from None
-        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, json.JSONDecodeError) as e:
+        except (gzip.BadGzipFile, EOFError, urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, json.JSONDecodeError) as e:
             reason = getattr(e, 'reason', e)
             if isinstance(reason, ssl.SSLCertVerificationError):
                 raise ValueError('TLS certificate verification failed. Check Windows certificates or your network security software; verification has not been disabled.') from None
@@ -158,24 +270,61 @@ def required_field(record, field, context, expected=str):
     return value
 
 def pages(path, field, **params):
+    if field == 'campaigns':
+        params['fields'] = ('campaigns.id,campaigns.send_time,campaigns.settings.title,'
+                            'campaigns.settings.subject_line,campaigns.recipients.list_id,'
+                            'campaigns.recipients.list_name,campaigns.tracking.opens,total_items')
+    elif field in ('emails','urls_clicked','unsubscribes','sent_to'):
+        params['exclude_fields'] = '_links,'+field+'._links'
     result = []
     total = None
-    while True:
+    seen = set()
+
+    def fetch(offset):
         check_stop()
-        data = api(path, dict(params, count=1000, offset=len(result)))
-        batch = required_field(data, field, 'paginated ' + field, list)
-        result.extend(batch)
-        size = required_field(data,'total_items',field,int)
+        data = api(path,dict(params,count=1000,offset=offset))
+        return (required_field(data,field,'paginated '+field,list),
+                required_field(data,'total_items',field,int))
+
+    def append(response, offset):
+        nonlocal total
+        batch, size = response
         if total is None:
             total = size
-        if size != total or len(result) > total or (not batch and len(result) < total):
-            raise ValueError('Incomplete or changing pagination at /' + path)
-        if len(result) == total:
-            return result
+        if (offset != len(result) or size != total or offset+len(batch) > total
+                or (not batch and offset < total)):
+            raise ValueError('Incomplete or changing pagination at /'+path)
+        if field == 'emails' and size > 1000:
+            keys = {p.get('email_id') or p.get('email_address') for p in batch}
+            keys.discard(None)
+            keys.discard('')
+            if seen.intersection(keys):
+                raise ValueError('Overlapping recipient pages at /'+path)
+            seen.update(keys)
+        result.extend(batch)
+
+    append(fetch(0),0)
+    while len(result) < total:
+        offset = len(result)
+        # Fetch two consecutive activity pages at a time. Always merge in source order.
+        if PREFETCH is not None and field == 'emails' and total-offset > 1000 and offset % 1000 == 0:
+            ahead = PREFETCH.submit(fetch,offset+1000)
+            try:
+                append(fetch(offset),offset)
+                append(ahead.result(),offset+1000)
+            finally:
+                if not ahead.cancel():
+                    concurrent.futures.wait([ahead])
+        else:
+            append(fetch(offset),offset)
+    return result
+
 
 def audience_members(list_id):
     # One refresh per audience per sync, shared by all campaign workers.
     with MEMBER_LOCK:
+        lock = MEMBER_LOCKS.setdefault(list_id,threading.Lock())
+    with lock:
         if MEMBER_CACHE is not None and list_id in MEMBER_CACHE:
             result = MEMBER_CACHE[list_id]
             if isinstance(result, Exception):
@@ -196,7 +345,17 @@ def audience_members(list_id):
                 email = member.get('email_address')
                 if isinstance(email, str) and email.strip():
                     members[email.lower()] = member
-            result = list(members.values())
+            # Build the hash and name lookup once per audience, not per campaign.
+            names, first, last, identities, statuses, locations = {}, {}, {}, {}, {}, {}
+            for email, member in members.items():
+                identities[hashlib.md5(email.encode()).hexdigest()] = email
+                locations[email] = member.get('location') or {}
+                statuses[email] = member.get('status')
+                fields = member.get('merge_fields') or {}
+                first[email] = str(fields.get('FNAME') or '').strip()
+                last[email] = str(fields.get('LNAME') or '').strip()
+                names[email] = member.get('full_name') or (first[email]+' '+last[email]).strip()
+            result = names, first, last, identities, statuses, locations
             # Save only after every page completes. This cache is for names, never consent.
             if account:
                 save_setting(cache_key, {'checked_at': started.isoformat(), 'members': members, 'location_fields': True})
@@ -210,9 +369,37 @@ def audience_members(list_id):
 
 def report(c):
     cid = urllib.parse.quote(required_field(c, 'id', 'campaign details'), safe='')
-    r = api('reports/' + cid)
-    activity = pages('reports/' + cid + '/email-activity', 'emails')
+    path = 'reports/' + cid
     warnings = []
+    def optional(endpoint, field):
+        try:
+            return pages(endpoint, field), True
+        except Stopped:
+            raise
+        except Exception as exc:
+            warnings.append(endpoint + ": " + error_message(exc))
+            return [], False
+
+    # Keep the campaign queue small while overlapping independent HTTP calls.
+    if ENDPOINTS is None:
+        r = api(path)
+        activity = pages(path+'/email-activity','emails')
+        links, _ = optional(path+'/click-details','urls_clicked')
+        unsubs, consent_known = optional(path+'/unsubscribed','unsubscribes')
+    else:
+        jobs = [ENDPOINTS.submit(api,path),
+                ENDPOINTS.submit(pages,path+'/email-activity','emails'),
+                ENDPOINTS.submit(optional,path+'/click-details','urls_clicked'),
+                ENDPOINTS.submit(optional,path+'/unsubscribed','unsubscribes')]
+        try:
+            r = jobs[0].result()
+            activity = jobs[1].result()
+            links, _ = jobs[2].result()
+            unsubs, consent_known = jobs[3].result()
+        finally:
+            for job in jobs:
+                job.cancel()
+            concurrent.futures.wait([j for j in jobs if not j.cancelled()])
     if r.get('id') != c['id'] or not isinstance(r.get('emails_sent'),int):
         raise ValueError('reports: missing or mismatched report')
     if not instant(c.get('send_time')):
@@ -221,14 +408,6 @@ def report(c):
         warnings.append('reports: missing engagement totals')
     if len(activity) < r['emails_sent']:
         warnings.append('email-activity: fewer recipient records than sends')
-    def optional(path, field):
-        try:
-            return pages(path, field), True
-        except Exception as e:
-            warnings.append(path + ": " + error_message(e))
-            return [], False
-    links, _ = optional('reports/' + cid + '/click-details', 'urls_clicked')
-    unsubs, consent_known = optional('reports/' + cid + '/unsubscribed', 'unsubscribes')
     unsub = set()
     unsub_hashes = set()
     for x in unsubs:
@@ -248,16 +427,7 @@ def report(c):
     list_id = c.get('recipients', {}).get('list_id')
     if list_id:
         try:
-            for member in audience_members(list_id):
-                email = member.get('email_address', '').strip().lower()
-                if not email: continue
-                identities[hashlib.md5(email.encode()).hexdigest()] = email
-                locations[email] = member.get('location') or {}
-                statuses[email] = member.get('status')
-                fields = member.get('merge_fields') or {}
-                last_names[email] = str(fields.get('LNAME') or '').strip()
-                first_names[email] = str(fields.get('FNAME') or '').strip()
-                names[email] = member.get('full_name') or ' '.join(str(fields.get(k) or '').strip() for k in ('FNAME', 'LNAME')).strip()
+            names, first_names, last_names, identities, statuses, locations = audience_members(list_id)
         except sqlite3.Error:
             raise
         except Exception as e:
@@ -267,6 +437,7 @@ def report(c):
         email = p.get('email_address')
         return email.strip() if isinstance(email, str) and email.strip() else identities.get(str(p.get('email_id') or '').lower(), '')
     if any(not address(p) and p.get('email_id') for p in activity):
+        identities = identities.copy()
         sent, _ = optional('reports/' + cid + '/sent-to', 'sent_to')
         for member in sent:
             email = member.get('email_address')
@@ -361,19 +532,23 @@ def inventory():
         if db.execute('PRAGMA integrity_check').fetchone() != ('ok',):
             raise ValueError('SQLite integrity check failed. Sync blocked.')
         years, partials, dates, labels = {}, [], [], {}
-        for cid, raw in db.execute('SELECT id,data FROM campaigns'):
+        missing = []
+        for cid,title,sent,partial,revision in db.execute('SELECT id,title,sent,partial,revision FROM campaign_index'):
             check_stop()
-            item = json.loads(raw)
-            if not isinstance(item,dict) or item.get('id') != cid or not isinstance(item.get('people'),list) or not isinstance(item.get('report'),dict):
-                raise ValueError('Unsupported campaign record. Sync blocked.')
-            labels[cid] = item.get('title') or cid
-            if item.get('warnings') or item.get('unresolved') or item.get('partial'):
+            if partial is None:
+                raw = db.execute('SELECT data FROM campaigns WHERE id=?',(cid,)).fetchone()[0]
+                title,sent,partial = validate_snapshot(cid,json.loads(raw))
+                missing.append((title,sent,partial,cid,revision))
+            labels[cid] = title
+            if partial:
                 partials.append(cid)
-            sent = instant(item.get('sent'))
+            sent = instant(sent)
             year = str(sent.year) if sent else 'Unknown'
             if sent:
                 dates.append(sent.date().isoformat())
             years[year] = years.get(year,0) + 1
+        if missing:
+            db.executemany('UPDATE campaign_index SET title=?,sent=?,partial=? WHERE id=? AND revision=?', missing)
         size = db.execute('PRAGMA page_count').fetchone()[0] * db.execute('PRAGMA page_size').fetchone()[0]
     last = setting('last_sync', {})
     success = setting('last_success') or (last.get('finished_at') if last.get('message','').startswith('Sync complete:') else None)
@@ -432,6 +607,8 @@ def save_snapshot(item, pending, writer=None):
         else:
             db.execute('INSERT INTO campaigns(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
                        (cid,json.dumps(item)))
+            db.execute('UPDATE campaign_index SET title=?,sent=?,partial=? WHERE id=?',
+                       (*validate_snapshot(cid,item),cid))
         if not warnings:
             db.execute('INSERT OR REPLACE INTO settings(name,data) VALUES (?,?)',
                        ('retry_ids',json.dumps(sorted(pending-{cid}))))
@@ -440,15 +617,17 @@ def save_snapshot(item, pending, writer=None):
 
 
 def sync(selected=None, reserved=False, mode='week'):
-    global MEMBER_CACHE
+    global MEMBER_CACHE, ENDPOINTS, PREFETCH, SYNC_START
     if not reserved:
         if not LOCK.acquire(False):
             return
         STOP.clear()
     MEMBER_CACHE = {}
+    REVIEW_CACHE.clear()
+    SYNC_START = time.monotonic()
     STATE.update(running=True, message='Checking local database…', mode=mode, total=0, completed=0,
                  failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={},
-                 saved_campaigns=[], finished_at=None, database=None)
+                 saved_campaigns=[], finished_at=None, database=None, requests=0, retries=0, endpoints={}, check_seconds=0, save_seconds=0, elapsed=0)
     checked = False
     connections = ExitStack()
     try:
@@ -457,6 +636,7 @@ def sync(selected=None, reserved=False, mode='week'):
         verify_schema(writer)
         check_writable(writer)
         stats, partials, labels = inventory()
+        STATE['check_seconds'] = round(time.monotonic()-SYNC_START,3)
         stats['writable'] = True
         STATE.update(database=stats, message='Checking account and listing campaigns…')
         if stats['success'] and not setting('last_success'):
@@ -483,6 +663,8 @@ def sync(selected=None, reserved=False, mode='week'):
             return report(c)
 
         # Keep at most three large report objects live. Only this thread commits campaigns.
+        ENDPOINTS = connections.enter_context(concurrent.futures.ThreadPoolExecutor(max_workers=6))
+        PREFETCH = connections.enter_context(concurrent.futures.ThreadPoolExecutor(max_workers=3))
         queue = iter(campaigns)
         jobs = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
@@ -500,7 +682,9 @@ def sync(selected=None, reserved=False, mode='week'):
                 label = STATE['campaign_labels'][cid]
                 try:
                     item = future.result()
+                    before_save = time.monotonic()
                     save_snapshot(item,pending,writer)
+                    STATE['save_seconds'] += time.monotonic()-before_save
                     if item['warnings']:
                         STATE['partials'].append(label + ': ' + ' | '.join(item['warnings']))
                     else:
@@ -534,6 +718,10 @@ def sync(selected=None, reserved=False, mode='week'):
             STATE['message'] = error_message(exc) + ' Saved campaigns retained.'
     finally:
         MEMBER_CACHE = None
+        MEMBER_LOCKS.clear()
+        ENDPOINTS = PREFETCH = None
+        STATE.update(elapsed=round(time.monotonic()-SYNC_START,2),save_seconds=round(STATE['save_seconds'],3))
+        SYNC_START = None
         STATE.update(finished_at=now_iso(), active=[])
         try:
             connections.close()
@@ -549,16 +737,21 @@ def sync(selected=None, reserved=False, mode='week'):
 
 def overview(c):
     # Retain only ranking fields and click events. Aggregate opens by local date.
-    opens, people = {}, []
+    opens, people, dates = {}, [], {}
     for p in c['people']:
         clicks = []
         for e in p['events']:
             if e.get('action') == 'click':
                 clicks.append({k:e.get(k) for k in ('action','timestamp','url')})
             elif e.get('action') == 'open':
-                when = instant(e.get('timestamp'))
-                if when and when.weekday() < 5:
-                    day = when.date().isoformat()
+                stamp = e.get('timestamp')
+                if not isinstance(stamp,str):
+                    continue
+                if stamp not in dates:
+                    when = instant(stamp)
+                    dates[stamp] = when.date().isoformat() if when and when.weekday() < 5 else None
+                day = dates[stamp]
+                if day:
                     opens[day] = opens.get(day,0) + 1
         if clicks:
             people.append(dict(p,events=clicks))
@@ -616,6 +809,23 @@ def link_key(url):
         return urllib.parse.urlunsplit(parsed._replace(query=urllib.parse.urlencode(args)))
     except ValueError:
         return url
+
+
+REVIEW_CACHE = {}
+
+
+def review_payload(audience):
+    # Called under LOCK. Cache one bounded, local response until any input changes.
+    with connect() as db:
+        versions = tuple(db.execute('SELECT revision FROM campaign_index ORDER BY id'))
+    key = (str(DB), audience, dt.datetime.now(SGT).date(), versions, tuple(setting('retry_ids',[])))
+    if key not in REVIEW_CACHE:
+        REVIEW_CACHE.clear()
+        payload = json.dumps(reader_review(audience)).encode()
+        if len(payload) <= 16*1024*1024:
+            REVIEW_CACHE[key] = payload
+        return payload
+    return REVIEW_CACHE[key]
 
 
 def reader_review(audience='', now=None):
@@ -740,18 +950,20 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == '/api/data':
                 with connect() as db:
-                    ids = [x[0] for x in db.execute('SELECT id FROM campaigns ORDER BY id')]
-                return self.reply({'campaign_ids': ids, 'state': STATE if STATE.get('running') or STATE.get('finished_at') else setting('last_sync', STATE), 'preferences': setting('preferences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
+                    revisions = dict(db.execute('SELECT id,revision FROM campaign_index ORDER BY id'))
+                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'state': sync_status(), 'preferences': setting('preferences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
             if self.path == '/api/status':
-                return self.reply({'state': STATE if STATE.get('running') or STATE.get('finished_at') else setting('last_sync', STATE), 'connected': bool(KEY)})
+                return self.reply({'state': sync_status(), 'connected': bool(KEY)})
             if self.path.startswith('/api/overview?') or self.path.startswith('/api/batch?'):
                 ids = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('id', [])
+                if self.path.startswith('/api/overview?') and 1 <= len(ids) <= 50:
+                    with connect() as db:
+                        payload = summary_batch(db,ids)
+                    return self.reply(payload.encode(),content='application/json; charset=utf-8')
                 if not 1 <= len(ids) <= 10:
                     return self.reply({'error': 'Invalid batch size'}, 400)
                 with connect() as db:
                     rows = db.execute('SELECT data FROM campaigns WHERE id IN (' + ','.join('?' for _ in ids) + ')', ids).fetchall()
-                if self.path.startswith('/api/overview?'):
-                    return self.reply([overview(json.loads(row[0])) for row in rows])
                 # Return stored JSON without constructing millions of Python objects.
                 return self.reply(('[' + ','.join(x[0] for x in rows) + ']').encode(), content='application/json; charset=utf-8')
         except (sqlite3.Error, ValueError, OSError) as e:
@@ -785,9 +997,11 @@ class Handler(BaseHTTPRequestHandler):
                         if not KEY: raise ValueError('Connect first.')
                         result = api_check()
                     else:
-                        result = reader_review(data.get('audience',''))
+                        result = review_payload(data.get('audience',''))
                 finally:
                     LOCK.release()
+                if self.path == '/api/review':
+                    return self.reply(result,content='application/json; charset=utf-8')
                 return self.reply(result)
             elif self.path == '/api/stop':
                 if STATE['running']:
@@ -818,6 +1032,7 @@ class Handler(BaseHTTPRequestHandler):
                     with connect() as db:
                         db.execute('DELETE FROM campaigns'); db.execute('DELETE FROM settings')
                     KEY = ''
+                    REVIEW_CACHE.clear()
                     STATE.clear()
                     STATE.update(running=False, message='Local data deleted')
                 finally: LOCK.release()
