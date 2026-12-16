@@ -1,0 +1,13 @@
+# Change history
+
+## 1.1.0 — internal beta
+
+- Account verification is separate from sync. Added five-day, 22-day, full history, targeted retry and cooperative stop controls.
+- Added SQLite preflight, retry checkpoints, bounded downloads and checks against reduced activity coverage.
+- Reduced browser history payloads and added on-demand full reports.
+- Added weekday recipient analytics by Singapore click date, cached subscription status, ranking CSV and weekly CSV.
+- Preserved both 1.0.3 SQLite tables. No historical reimport is required.
+
+## 1.0.3 — supplied baseline
+
+Campaign titles in sync progress, partial-download warnings, hash-based identity recovery, member cache, original calendar and local SQLite history.
