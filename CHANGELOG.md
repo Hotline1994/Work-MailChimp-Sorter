@@ -1,5 +1,10 @@
 # Change history
 
+## 1.1.1 — storage reliability patch
+
+- Check file access and roll back a test write before downloading. Added an offline Windows database check.
+- Keep the campaign writer open during sync, with independent transactions per campaign. Stop on read-only errors and retain the saved queue for retry. No schema change.
+
 ## 1.1.0 — internal beta
 
 - Account verification is separate from sync. Added five-day, 22-day, full history, targeted retry and cooperative stop controls.

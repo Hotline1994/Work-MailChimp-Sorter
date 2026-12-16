@@ -1,11 +1,18 @@
-# Campaign Insights 1.1.0
+# Campaign Insights 1.1.1
 
 Internal beta for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
-## Install or upgrade from 1.0.3
+## Recover from SQLITE_READONLY
+
+1. Close all application consoles. Keep the original folder as a backup. Copy the entire folder, including data and all database sidecars, into a new approved writable local folder. Avoid running inside a ZIP, Program Files, a network share or a synchronised directory.
+2. Extract the 1.1.1 program files into that copy. Check Properties on campaigns.sqlite3 and any matching -wal and -shm files. If authorised, clear the Read-only attribute on the copied files. Never remove sidecars. Ask IT about folder write access if it remains blocked.
+3. Run Check-Database.bat in the copy. This offline check needs no API key. It checks file access, opens the existing database, attempts a temporary settings insert and rolls it back. It displays the database path and counts. No permissions are changed. Stop if the count or location is unexpected.
+4. Once the check passes, launch the copy, reconnect and choose **Retry Failed / Partial**. If the original attempt failed before recording the queue, repeat the intended small window. The check cannot guarantee that write access will persist.
+
+## Install or upgrade from 1.0.3 or 1.1.0
 
 1. Close the app and its console. Back up the **entire folder**, including data and any SQLite sidecar files, on authorised storage. Keep the backup separate.
-2. Extract the ZIP. For an upgrade copy only `app.py`, `index.html` and `Start-Mailchimp.bat` into the original writable program folder. Leave `data` intact. For a first install put these three files together.
+2. Extract the ZIP. For an upgrade copy only `app.py`, `index.html` `Start-Mailchimp.bat` and `Check-Database.bat` into the original writable program folder. Leave `data` intact. For a first install put these four files together.
 3. Install Python 3.12 or newer. Double-click `Start-Mailchimp.bat` or run `python app.py`. Keep the console open during use. No runtime dependencies are required.
 4. Check the existing campaigns before syncing. If an existing database appears empty, close the app and verify its folder. Do not start a historical import to fix a path problem.
 5. Open Connection and enter your key locally. This verifies the account and keeps the key in memory until exit. Start small with **Sync 1 Week**. Expand the database check and inspect partial or failed campaigns.

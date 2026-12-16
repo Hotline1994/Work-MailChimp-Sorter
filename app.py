@@ -4,7 +4,7 @@ import http.client
 import ssl
 import random
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from email.utils import parsedate_to_datetime
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -12,7 +12,6 @@ ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))
 # Frozen bundles extract resources temporarily; keep data beside the real EXE.
 PROGRAM_DIR = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent
 DATA = PROGRAM_DIR / 'data'
-DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / 'campaigns.sqlite3'
 TOKEN = secrets.token_urlsafe(32)
 KEY = ''
@@ -57,13 +56,45 @@ def connect():
     finally:
         db.close()
 
+def check_file_access():
+    # Opening a read-only WAL database can itself create read-only sidecars.
+    blocked = [str(path) for path in (DB.parent, DB, Path(str(DB)+'-wal'), Path(str(DB)+'-shm'))
+               if path.exists() and not os.access(path, os.W_OK)]
+    if blocked:
+        raise PermissionError(13, 'Write access unavailable', ', '.join(blocked))
+
+
 def initialize():
+    DB.parent.mkdir(parents=True, exist_ok=True)
+    check_file_access()
     with connect() as db:
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
             verify_schema(db)
         db.execute('PRAGMA journal_mode=WAL')
         db.execute('CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
         db.execute('CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, data TEXT NOT NULL)')
+
+
+def check_writable(db):
+    """Exercise the main database writer without committing a probe row."""
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        db.execute('INSERT INTO settings(name,data) VALUES (?,?)',
+                   ('write_check:' + secrets.token_hex(16), 'null'))
+    finally:
+        db.rollback()
+
+
+def check_database():
+    if not DB.is_file():
+        raise ValueError('No existing database here. Check the program folder before syncing.')
+    check_file_access()
+    with connect() as db:
+        verify_schema(db)
+        check_writable(db)
+        count = db.execute('SELECT count(*) FROM campaigns').fetchone()[0]
+        pending = db.execute("SELECT data FROM settings WHERE name='retry_ids'").fetchone()
+    print(f'Write check passed. {count} campaigns, {len(json.loads(pending[0])) if pending else 0} queued IDs.')
 
 
 def setting(name, default=None):
@@ -226,6 +257,8 @@ def report(c):
                 last_names[email] = str(fields.get('LNAME') or '').strip()
                 first_names[email] = str(fields.get('FNAME') or '').strip()
                 names[email] = member.get('full_name') or ' '.join(str(fields.get(k) or '').strip() for k in ('FNAME', 'LNAME')).strip()
+        except sqlite3.Error:
+            raise
         except Exception as e:
             warnings.append('lists/members unavailable: ' + error_message(e))
     # Historical recipient list can resolve hashes absent from the current audience.
@@ -278,6 +311,13 @@ def cutoff(now=None, days=5):
     return start.isoformat()
 
 
+def is_readonly(error):
+    return isinstance(error, sqlite3.Error) and (
+        getattr(error, 'sqlite_errorcode', 0) & 255 == sqlite3.SQLITE_READONLY
+        or 'readonly database' in str(error).lower()
+    )
+
+
 def error_message(error):
     # Never expose raw network exception text, headers, or response bodies.
     if isinstance(error, json.JSONDecodeError):
@@ -289,6 +329,13 @@ def error_message(error):
         if field in {'id', 'account_id', 'email_address', 'activity'}:
             return f'Mailchimp response is missing the required field "{field}".'
         return 'Unexpected response structure (KeyError). No response values were logged.'
+    if is_readonly(error):
+        code = getattr(error, 'sqlite_errorname', 'SQLITE_READONLY')
+        return (f'{code}: SQLite cannot write to {DB}. Close all app copies. '
+                'Back up the whole folder, including data and any WAL/SHM files. '
+                'Use a writable local copy and run Check-Database.bat before retrying.')
+    if isinstance(error, PermissionError):
+        return f'Write access denied to {error.filename or DB}. Use a writable local copy of the entire folder. Keep all SQLite files together.'
     if isinstance(error, sqlite3.Error):
         return f'Local database operation failed ({getattr(error, "sqlite_errorname", type(error).__name__)}). Check free disk space, folder permissions and whether another app is using the database.'
     return f'Sync interrupted ({type(error).__name__}).'
@@ -366,9 +413,10 @@ def coverage(item):
     return counts
 
 
-def save_snapshot(item, pending):
+def save_snapshot(item, pending, writer=None):
     cid = item['id']
-    with connect() as db:
+    # Commit each campaign independently even when the connection is reused.
+    with (writer if writer is not None else connect()) as db:
         db.execute('BEGIN IMMEDIATE')
         row = db.execute('SELECT data FROM campaigns WHERE id=?',(cid,)).fetchone()
         old = json.loads(row[0]) if row else None
@@ -401,8 +449,14 @@ def sync(selected=None, reserved=False, mode='week'):
                  failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={},
                  saved_campaigns=[], finished_at=None, database=None)
     checked = False
+    connections = ExitStack()
     try:
+        check_file_access()
+        writer = connections.enter_context(connect())
+        verify_schema(writer)
+        check_writable(writer)
         stats, partials, labels = inventory()
+        stats['writable'] = True
         STATE.update(database=stats, message='Checking account and listing campaigns…')
         if stats['success'] and not setting('last_success'):
             save_setting('last_success',stats['success'])
@@ -445,7 +499,7 @@ def sync(selected=None, reserved=False, mode='week'):
                 label = STATE['campaign_labels'][cid]
                 try:
                     item = future.result()
-                    save_snapshot(item,pending)
+                    save_snapshot(item,pending,writer)
                     if item['warnings']:
                         STATE['partials'].append(label + ': ' + ' | '.join(item['warnings']))
                     else:
@@ -454,6 +508,12 @@ def sync(selected=None, reserved=False, mode='week'):
                     continue
                 except Exception as exc:
                     STATE['failures'].append(label + ': ' + error_message(exc))
+                    if is_readonly(exc) or isinstance(exc, PermissionError):
+                        STOP.set()
+                        for job in jobs:
+                            job.cancel()
+                        STATE.update(failed=len(STATE['failures']), message='Write access lost. Stopping downloads…')
+                        raise
                 STATE.update(completed=len(STATE['saved_campaigns']), partial=len(STATE['partials']), failed=len(STATE['failures']))
         check_stop()
         if STATE['failed'] or STATE['partial']:
@@ -465,11 +525,17 @@ def sync(selected=None, reserved=False, mode='week'):
     except Stopped:
         STATE['message'] = 'Stopped. Saved campaigns retained. Use Retry Failed / Partial to resume listed work.'
     except Exception as exc:
-        STATE['message'] = error_message(exc) + ' Saved campaigns retained.'
+        if is_readonly(exc) or isinstance(exc, PermissionError):
+            checked = False
+            detail = STATE['failures'][-1] if STATE['failures'] else error_message(exc)
+            STATE['message'] = 'Sync blocked. ' + detail
+        else:
+            STATE['message'] = error_message(exc) + ' Saved campaigns retained.'
     finally:
         MEMBER_CACHE = None
         STATE.update(finished_at=now_iso(), active=[])
         try:
+            connections.close()
             if checked:
                 save_setting('last_sync',dict(STATE,running=False))
         except sqlite3.Error:
@@ -594,6 +660,10 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     try:
+        if '--check-db' in sys.argv:
+            print(f'Database location: {DB}')
+            check_database()
+            sys.exit(0)
         initialize()
     except (sqlite3.Error, OSError, ValueError) as e:
         print(error_message(e), file=sys.stderr)
