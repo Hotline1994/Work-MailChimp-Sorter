@@ -1,5 +1,10 @@
 # Change history
 
+## 1.1.5 — tracking label 1.15
+
+- Separated review and sync locks. Review reads campaign revisions, pending IDs and activity in one SQLite snapshot. Audience selection skips unrelated cached campaigns before decoding full records.
+- Added monthly type comparisons, click-to-open and unsubscribe rates. Manual validation pending.
+
 ## 1.1.4 — tracking label 1.14
 
 - Added reader segment counts, filtering, activity comparisons and reasons on screen and in CSV.

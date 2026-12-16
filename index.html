@@ -27,7 +27,7 @@ th{background:#f5f7f3;color:#758278;font-size:10px;letter-spacing:1px}td,th{padd
 #segmentCounts button[aria-pressed=true]{background:#235a46;color:white}
 #segmentCounts strong{font-size:22px}#segmentCounts[hidden]{display:none}
 #reviewBody td:nth-child(10){min-width:220px}
-</style><header><strong><span>C</span>Campaign <small style="color:#adc5d2;font-weight:400"> / Insights</small></strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Campaigns</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Analytics</button><button id="navTemplates"><span class="nav-icon">▤</span>Email templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Connection</button></nav><span>LOCAL WORKSPACE<br>1.14 BETA · v1.1.4 · SGT</span></header><main>
+</style><header><strong><span>C</span>Campaign <small style="color:#adc5d2;font-weight:400"> / Insights</small></strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Campaigns</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Analytics</button><button id="navTemplates"><span class="nav-icon">▤</span>Email templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Connection</button></nav><span>LOCAL WORKSPACE<br>1.15 BETA · v1.1.5 · SGT</span></header><main>
 <div class="hero"><div><div class="eyebrow">Campaign workspace</div><h1>Campaign performance</h1><p>Review campaign activity and prioritise follow-ups.</p></div><div class="row"><button class="secondary" id="templates">Email templates</button></div></div>
 <section style="padding:18px;margin-bottom:14px"><div class="row" id="controls">
 <button id="sync" data-mode="week">Sync 1 Week</button>
@@ -41,10 +41,10 @@ th{background:#f5f7f3;color:#758278;font-size:10px;letter-spacing:1px}td,th{padd
 <div id="syncProgress"></div><div class="metrics" id="overview"></div>
 <section id="globalFilters"></section><section id="campaignList"><div class="section-head"><div><h2>Campaigns <span class="count" id="campaignCount"></span></h2><p>Campaigns and click counts follow the calendar measure. Delivered and open totals remain lifetime metrics.</p></div><span class="badge" id="orderBadge">Newest first</span></div><div class="row filters"><label>Audience <select id="audience"></select></label><label>Reporting week<select id="reportWeek"><option value="">All weeks</option></select></label><label>Find a campaign <input id="search" placeholder="Search campaign names…"></label><label>Sort by <select id="sort"><option value="sent" selected>Newest sent first</option><option value="clicks">Most clicks</option></select></label></div><div class="scroll"><table><thead><tr><th>Campaign</th><th>Reporting date · SGT</th><th>Delivered</th><th>Total clicks</th><th>Explore</th></tr></thead><tbody id="campaigns"></tbody></table></div><div id="empty"></div><div class="row pager"><button id="prevPage" class="secondary">← Previous</button><span id="pageLabel"></span><button id="nextPage" class="secondary">Next →</button><label>Per page<select id="pageSize"><option>10</option><option>25</option><option>50</option></select></label></div></section>
 <section id="detail" hidden></section><section id="weeklyPanel"><div class="eyebrow">Audience intelligence</div>
-<h2>Campaign type performance</h2>
-<p>Lifetime unique opens and clickers per delivered email, grouped by send date and title or subject. Uses the audience, search, type and date filters above, even in click-date mode. Campaigns missing totals are omitted.</p>
-<div class="scroll"><table><thead><tr><th>Type</th><th>Campaigns</th><th>Delivered</th><th>Open rate</th><th>Click rate</th></tr></thead><tbody id="performance"></tbody></table></div>
-<div class="section-head"><div><h2>Six-month review</h2><p>Uses only the audience filter. Includes weekends and recent activity on older sends. Runs locally without a Mailchimp connection.</p></div><button id="review">Run review</button></div>
+<div class="section-head"><h2>Campaign type performance</h2><label>Compare<select id="typePeriod"><option value="all">All selected sends</option><option value="month">By send month · SGT</option></select></label></div>
+<p>Lifetime unique opens and clickers per delivered email, grouped by send date and title or subject. Uses the audience, search, type and date filters above, even in click-date mode. Campaigns missing delivery or engagement totals are omitted. Click-to-open divides unique clickers by unique opens. Missing unsubscribe totals show as a dash.</p>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Campaigns</th><th>Delivered</th><th>Open rate</th><th>Click rate</th><th>Click-to-open</th><th>Unsubscribe rate</th></tr></thead><tbody id="performance"></tbody></table></div>
+<div class="section-head"><div><h2>Six-month review</h2><p>Uses only the audience filter. Includes weekends and recent activity on older sends. Uses a local snapshot. You can sync while the review runs.</p></div><button id="review">Run review</button></div>
 <p id="reviewStatus" role="status"></p>
 <div id="analysisResults" hidden>
 <div id="segmentCounts" aria-label="Reader segments"></div>
@@ -141,7 +141,7 @@ async function refresh(){
  if(refreshing){reloadPending=true;return}
  refreshing=true;
  try{
- clearReview();const meta=await api('data');
+ const priorAudience=$('audience').value;const meta=await api('data');
  data.state=meta.state;data.connected=meta.connected;updateStatus();
  if(meta.state.running)return;
  const campaigns=[],missing=[];
@@ -159,7 +159,7 @@ async function refresh(){
  campaigns.sort(newestFirst);
  data={...meta,campaigns};
   if(selected)fullCampaign=(await api('batch?id='+encodeURIComponent(selected)))[0];
- if(!prefsLoaded){prefsLoaded=true;const pref=data.preferences||{};for(const id of ['search','sort','pageSize'])if(pref[id])$(id).value=pref[id];savedAudience=pref.audience||'';}updateStatus();if(!data.campaigns.length&&!data.connected){$('connection').hidden=false;$('connection').open=true;}const old=$('audience').value||savedAudience;const lists=[...new Map(data.campaigns.map(c=>[c.audience_id,c.audience])).entries()];$('audience').innerHTML='<option value="">All audiences</option>'+lists.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('');if(lists.some(x=>x[0]===old))$('audience').value=old;render()
+ if(!prefsLoaded){prefsLoaded=true;const pref=data.preferences||{};for(const id of ['search','sort','pageSize'])if(pref[id])$(id).value=pref[id];savedAudience=pref.audience||'';}updateStatus();if(!data.campaigns.length&&!data.connected){$('connection').hidden=false;$('connection').open=true;}const old=$('audience').value||savedAudience;const lists=[...new Map(data.campaigns.map(c=>[c.audience_id,c.audience])).entries()];$('audience').innerHTML='<option value="">All audiences</option>'+lists.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('');if(lists.some(x=>x[0]===old))$('audience').value=old;if(!campaigns.length||priorAudience!==$('audience').value)clearReview();render()
  }finally{refreshing=false;if(reloadPending){reloadPending=false;setTimeout(runRefresh,0)}}
 }
 async function pollStatus(){
@@ -300,18 +300,23 @@ function weekly(cs){
  picker.onchange()
 }
 $('weeklyCSV').onclick=()=>downloadCSV('weekly-clicks',[['Week','Rank','Name','Email','Mon','Tue','Wed','Thu','Fri','Clicks','Campaigns','Links','Days','Latest SGT'],...weeklyRows]);
+$('typePeriod').onchange=typeSummary;
 function typeSummary(){
+ const monthly=$('typePeriod').value==='month';
  const groups=new Map();
  for(const c of filteredCampaigns()){
   const n=delivered(c), o=c.report.opens?.unique_opens,k=c.report.clicks?.unique_subscriber_clicks;
-  if(!inRange(reportingDate(c.sent))||!Number.isFinite(o)||!Number.isFinite(k)||!n)continue;
-  const type=campaignType(c);
-  if(!groups.has(type))groups.set(type,{type,n:0,o:0,k:0,count:0});
-  const x=groups.get(type);x.n+=n;x.o+=o;x.k+=k;x.count++
+  if(!Number.isFinite(Date.parse(c.sent))||!inRange(reportingDate(c.sent))||!Number.isFinite(o)||!Number.isFinite(k)||!n)continue;
+  const month=monthly?new Date(Date.parse(c.sent)+8*3600000).toISOString().slice(0,7):'';
+  const type=campaignType(c), key=month+type;
+  if(!groups.has(key))groups.set(key,{month,type,n:0,o:0,k:0,u:0,count:0});
+  const x=groups.get(key);x.n+=n;x.o+=o;x.k+=k;x.count++;
+  x.u+=Number.isFinite(c.report.unsubscribed)?c.report.unsubscribed:NaN
  }
- $('performance').innerHTML=[...groups.values()].sort((a,b)=>b.k/b.n-a.k/a.n).map(x=>
-  `<tr><td>${esc(x.type)}</td><td>${x.count}</td><td>${x.n}</td><td>${(100*x.o/x.n).toFixed(1)}%</td><td>${(100*x.k/x.n).toFixed(1)}%</td></tr>`
- ).join('')||'<tr><td colspan="5">No campaigns with delivery and engagement totals in this selection.</td></tr>';
+ const rate=(a,n,digits=1)=>n&&Number.isFinite(a)?(100*a/n).toFixed(digits)+'%':'—';
+ $('performance').innerHTML=[...groups.values()].sort((a,b)=>b.month.localeCompare(a.month)||b.k/b.n-a.k/a.n).map(x=>
+  `<tr><td>${esc(x.type)}<small>${esc(x.month)}</small></td><td>${x.count}</td><td>${x.n}</td><td>${rate(x.o,x.n)}</td><td>${rate(x.k,x.n)}</td><td>${rate(x.k,x.o)}</td><td>${rate(x.u,x.n,2)}</td></tr>`
+ ).join('')||'<tr><td colspan="7">No campaigns with delivery and engagement totals in this selection.</td></tr>';
 }
 let reviewData=null, reviewVersion=0;
 function clearReview(){
@@ -363,9 +368,9 @@ $('review').onclick=async()=>{
   const result=await api('review',{audience:$('audience').value});
   if(version!==reviewVersion)return;
   reviewData=result;$('findRow').value='';
-  $('reviewStatus').textContent=`${result.start} to ${result.end} · ${result.sends} sends · ${result.partial} incomplete · ${result.stale} stale · ${result.pending} pending across all audiences`;
+  $('reviewStatus').textContent=`${result.start} to ${result.end} · ${result.sends} sends · ${result.partial} incomplete · ${result.stale} stale · ${result.pending} pending across all audiences${result.snapshot?' · Snapshot '+date(result.snapshot)+' SGT. Run again after sync for updated results.':''}`;
   $('analysisResults').hidden=false;drawReview()
- }catch(e){$('reviewStatus').textContent=e.message}
+ }catch(e){if(version===reviewVersion)$('reviewStatus').textContent=e.message}
  finally{$('review').disabled=false}
 };
 $('apiTest').onclick=async()=>{

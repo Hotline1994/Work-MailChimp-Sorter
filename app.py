@@ -5,7 +5,7 @@ import ssl
 import random
 import gzip
 from collections import Counter
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager, ExitStack, nullcontext
 from email.utils import parsedate_to_datetime
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -623,7 +623,6 @@ def sync(selected=None, reserved=False, mode='week'):
             return
         STOP.clear()
     MEMBER_CACHE = {}
-    REVIEW_CACHE.clear()
     SYNC_START = time.monotonic()
     STATE.update(running=True, message='Checking local database…', mode=mode, total=0, completed=0,
                  failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={},
@@ -812,20 +811,46 @@ def link_key(url):
 
 
 REVIEW_CACHE = {}
+REVIEW_LOCK = threading.Lock()
 
 
 def review_payload(audience):
-    # Called under LOCK. Cache one bounded, local response until any input changes.
+    # WAL readers see one consistent snapshot without reserving the sync writer.
     with connect() as db:
+        db.execute('PRAGMA query_only=ON')
+        db.execute('BEGIN')
         versions = tuple(db.execute('SELECT revision FROM campaign_index ORDER BY id'))
-    key = (str(DB), audience, dt.datetime.now(SGT).date(), versions, tuple(setting('retry_ids',[])))
-    if key not in REVIEW_CACHE:
+        row = db.execute("SELECT data FROM settings WHERE name='retry_ids'").fetchone()
+        pending = tuple(json.loads(row[0])) if row else ()
+        now = dt.datetime.now(SGT)
+        key = (str(DB), audience, now.date(), versions, pending)
+        cached = REVIEW_CACHE.get(key)
+        if cached is not None:
+            return cached
         REVIEW_CACHE.clear()
-        payload = json.dumps(reader_review(audience)).encode()
-        if len(payload) <= 16*1024*1024:
-            REVIEW_CACHE[key] = payload
-        return payload
-    return REVIEW_CACHE[key]
+        report = reader_review(audience, now, db, pending)
+    report['snapshot'] = now.isoformat(timespec='seconds')
+    payload = json.dumps(report).encode()
+    if len(payload) <= 16*1024*1024:
+        REVIEW_CACHE[key] = payload
+    return payload
+
+
+def review_sources(db, audience):
+    if audience:
+        # Read the small overview first. Unindexed rows must still be examined.
+        try:
+            ids = db.execute("""SELECT id FROM campaign_index
+                WHERE summary IS NULL OR json_extract(summary,'$.audience_id') IS NULL
+                OR json_extract(summary,'$.audience_id')=?""",(audience,))
+        except sqlite3.OperationalError as exc:
+            if 'no such function' not in str(exc):
+                raise
+        else:
+            for cid, in ids:
+                yield cid, db.execute('SELECT data FROM campaigns WHERE id=?',(cid,)).fetchone()[0]
+            return
+    yield from db.execute('SELECT id,data FROM campaigns')
 
 
 def engagement_segment(x, today, gaps):
@@ -857,16 +882,16 @@ def engagement_segment(x, today, gaps):
     return 'Active', 'Recorded an open or click within 90 days.'
 
 
-def reader_review(audience='', now=None):
+def reader_review(audience='', now=None, snapshot=None, retry_ids=None):
     now = (now or dt.datetime.now(SGT)).astimezone(SGT)
     today = now.date()
     y, m = divmod(today.year*12 + today.month-7,12)
     start = dt.date(y,m+1,min(today.day,calendar.monthrange(y,m+1)[1]))
     readers, groups, repeated = {}, {}, {}
-    pending = set(setting('retry_ids',[]))
+    pending = set(setting('retry_ids',[]) if retry_ids is None else retry_ids)
     incomplete, stale, sends = 0, 0, 0
-    with connect() as db:
-        for cid, raw in db.execute('SELECT id,data FROM campaigns'):
+    with (nullcontext(snapshot) if snapshot is not None else connect()) as db:
+        for cid, raw in review_sources(db,audience):
             c = json.loads(raw)
             aid = c.get('audience_id','')
             if audience and aid != audience:
@@ -1026,18 +1051,21 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 finally:
                     LOCK.release()
-            elif self.path in ('/api/check', '/api/review'):
+            elif self.path == '/api/review':
+                if not REVIEW_LOCK.acquire(False):
+                    raise ValueError('Another review is already running.')
+                try:
+                    result = review_payload(data.get('audience',''))
+                finally:
+                    REVIEW_LOCK.release()
+                return self.reply(result,content='application/json; charset=utf-8')
+            elif self.path == '/api/check':
                 if not LOCK.acquire(False): raise ValueError('Wait for sync to finish.')
                 try:
-                    if self.path == '/api/check':
-                        if not KEY: raise ValueError('Connect first.')
-                        result = api_check()
-                    else:
-                        result = review_payload(data.get('audience',''))
+                    if not KEY: raise ValueError('Connect first.')
+                    result = api_check()
                 finally:
                     LOCK.release()
-                if self.path == '/api/review':
-                    return self.reply(result,content='application/json; charset=utf-8')
                 return self.reply(result)
             elif self.path == '/api/stop':
                 if STATE['running']:
@@ -1064,6 +1092,9 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == '/api/templates': save_setting('templates', data['templates'])
             elif self.path == '/api/delete':
                 if not LOCK.acquire(False): raise ValueError('Wait for syncing to finish')
+                if not REVIEW_LOCK.acquire(False):
+                    LOCK.release()
+                    raise ValueError('Wait for the review to finish before deleting local data.')
                 try:
                     with connect() as db:
                         db.execute('DELETE FROM campaigns'); db.execute('DELETE FROM settings')
@@ -1071,7 +1102,9 @@ class Handler(BaseHTTPRequestHandler):
                     REVIEW_CACHE.clear()
                     STATE.clear()
                     STATE.update(running=False, message='Local data deleted')
-                finally: LOCK.release()
+                finally:
+                    REVIEW_LOCK.release()
+                    LOCK.release()
             else: return self.reply({'error': 'Not found'}, 404)
             self.reply({'ok': True})
         except ValueError as exc: self.reply({'error': error_message(exc)},400)

@@ -1,4 +1,4 @@
-# Campaign Insights 1.14 (v1.1.4)
+# Campaign Insights 1.15 (v1.1.5)
 
 Internal beta for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
@@ -18,6 +18,12 @@ Internal beta for Windows. This local application reads Mailchimp Marketing API 
 5. Open Connection and enter your key locally. This verifies the account and keeps the key in memory until exit. Start small with **Sync 1 Week**. Expand the database check and inspect partial or failed campaigns.
 
 The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate pre-upgrade backup. Keep newer history separately.
+
+## Review and sync in 1.15
+
+Analytics → Run review reads a timestamped local snapshot. You can start a sync during a review or start a review while syncing. Rerun after sync to include new saves. One review can run at a time. Deletion waits for both tasks to finish before it can be requested successfully. Large reviews may temporarily increase SQLite WAL storage.
+
+Use Campaign type performance → Compare → By send month to compare Singapore calendar months, newest first. Click-to-open is unique clickers divided by unique opens. Unsubscribe rate divides reported unsubscribes by deliveries and is unavailable if any contributing campaign lacks that count.
 
 ## Faster sync and loading
 
