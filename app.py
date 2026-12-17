@@ -85,6 +85,11 @@ def initialize():
         # Keep raw snapshots authoritative even if an older app writes the file.
         db.executescript("""
             BEGIN IMMEDIATE;
+            CREATE TABLE IF NOT EXISTS outreach (
+                campaign TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+                email TEXT NOT NULL, status TEXT NOT NULL,
+                PRIMARY KEY(campaign,email)
+            );
             CREATE TABLE IF NOT EXISTS campaign_index (
                 id TEXT PRIMARY KEY, revision TEXT NOT NULL, title TEXT,
                 sent TEXT, partial INTEGER, summary TEXT
@@ -1057,7 +1062,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/api/data':
                 with connect() as db:
                     revisions = dict(db.execute('SELECT id,revision FROM campaign_index ORDER BY sent DESC,id'))
-                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'state': sync_status(), 'preferences': setting('preferences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
+                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'state': sync_status(), 'preferences': setting('preferences', {}), 'audiences': setting('audiences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
             if self.path == '/api/status':
                 return self.reply({'state': sync_status(), 'connected': bool(KEY)})
             if self.path.startswith('/api/cards?'):
@@ -1103,6 +1108,28 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 finally:
                     LOCK.release()
+            elif self.path == '/api/audiences':
+                mapping = {key:data.get(key,'') for key in ('Internal','External')}
+                if any(not isinstance(v,str) or len(v)>200 for v in mapping.values()):
+                    raise ValueError('Invalid audience')
+                if mapping['Internal'] and mapping['Internal']==mapping['External']:
+                    raise ValueError('Choose different lists for Internal and External.')
+                save_setting('audiences',mapping)
+            elif self.path == '/api/outreach':
+                cid = data.get('id')
+                if not isinstance(cid,str) or not cid:
+                    raise ValueError('Choose a campaign.')
+                with connect() as db:
+                    if 'status' not in data:
+                        return self.reply(dict(db.execute(
+                            'SELECT email,status FROM outreach WHERE campaign=?',(cid,))))
+                    email, status = data.get('email'), data['status']
+                    if not isinstance(email,str) or not email or len(email)>512 or status not in ('Pending','Contacted','Dismissed'):
+                        raise ValueError('Invalid follow-up details.')
+                    db.execute('BEGIN IMMEDIATE')
+                    if not db.execute('SELECT 1 FROM campaigns WHERE id=?',(cid,)).fetchone():
+                        raise ValueError('Campaign unavailable.')
+                    db.execute('INSERT OR REPLACE INTO outreach VALUES(?,?,?)',(cid,email.strip().lower(),status))
             elif self.path == '/api/review':
                 if not REVIEW_LOCK.acquire(False):
                     raise ValueError('Another review is already running.')
@@ -1149,7 +1176,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Wait for the review to finish before deleting local data.')
                 try:
                     with connect() as db:
-                        db.execute('DELETE FROM campaigns'); db.execute('DELETE FROM settings')
+                        db.execute('DELETE FROM outreach'); db.execute('DELETE FROM campaigns'); db.execute('DELETE FROM settings')
                     KEY = ''
                     REVIEW_CACHE.clear()
                     STATE.clear()

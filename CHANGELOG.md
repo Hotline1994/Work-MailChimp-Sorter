@@ -1,5 +1,10 @@
 # Change history
 
+## 1.1.8 — tracking label 1.18
+
+- Made Calendar the home view and grouped graphs under Insights. Added Internal and External list assignments.
+- Added campaign follow-ups for 24 hours and seven days, local statuses and pending-only CSV export.
+
 ## 1.1.7 — tracking label 1.17
 
 - Restored a light interface. Cached campaign list fields separately and deferred activity requests until needed.

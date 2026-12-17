@@ -1,4 +1,4 @@
-# Campaign Insights 1.17 (v1.1.7)
+# Campaign Insights 1.18 (v1.1.8)
 
 Internal application for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
@@ -19,13 +19,21 @@ Internal application for Windows. This local application reads Mailchimp Marketi
 
 The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate pre-upgrade backup. Keep newer history separately.
 
-## Review and sync in 1.17
+## Marketing and Operations in 1.18
 
-The first launch builds a local cache of campaign totals. Subsequent launches reuse it. Open Database & speed to see the time from browser navigation to the first paint of the full campaign list, including local reads. This excludes Python startup and Mailchimp sync. Recipient activity loads on demand for rankings, click dates and analysis.
+Calendar opens first. Settings lets you assign separate Mailchimp lists to Internal and External. Verify suggested matches before use. Sync still downloads all lists. Insights contains campaign graphs and longer-term reports.
 
-Sync covers all audiences. Select one audience for reporting. The app remembers the selection and otherwise starts with the audience of the most recent send. Expand a sync log to scroll through sends, newest first (SGT). Undated entries appear last. Open Dates & measures for the calendar or expand Rank recipients below the campaign list for combined rankings.
+Select a campaign dot or Follow up. Choose the first 24 hours or seven days after the actual send. Windows include weekends and exclude events at the end timestamp. Refresh the campaign after the window closes. Rankings use saved clicks, then distinct URLs, latest click and email. They ignore calendar click-date filters. Automated clicks are possible.
 
-Review & trends → Run review reads a timestamped local snapshot. You can start a sync during a review or start a review while syncing. Rerun after sync to include new saves. One review can run at a time. Deletion waits for both tasks to finish before it can be requested successfully. Large reviews may temporarily increase SQLite WAL storage.
+Top X applies before filtering statuses. Export pending CSV includes only pending contacts within that top X. Check subscription permissions before outreach. Contacted and Dismissed persist per campaign and email across both windows on this computer. Other PCs do not share these changes. Local data deletion removes them. Keep exported files private.
+
+## Review and sync in 1.18
+
+The first launch builds a local cache of campaign totals. Subsequent launches reuse it. Open Sync → Database & speed to see the time from browser navigation to the first paint of the full campaign list, including local reads. This excludes Python startup and Mailchimp sync. Recipient activity loads on demand for rankings, click dates and analysis.
+
+Sync covers all audiences. Select one audience for reporting. The app remembers the last selected audience. Expand a sync log to scroll through sends, newest first (SGT). Undated entries appear last. Expand Rank recipients below the campaign list for combined rankings.
+
+Insights → Run review reads a timestamped local snapshot. You can start a sync during a review or start a review while syncing. Rerun after sync to include new saves. One review can run at a time. Deletion waits for both tasks to finish before it can be requested successfully. Large reviews may temporarily increase SQLite WAL storage.
 
 Use Campaign type performance → Compare → By send month to compare Singapore calendar months, newest first. Click-to-open is unique clickers divided by unique opens. Unsubscribe rate divides reported unsubscribes by deliveries and is unavailable if any contributing campaign lacks that count.
 
@@ -41,7 +49,7 @@ With an authorised account, select Connection, Use key, then Test API. The diagn
 
 ## Reader segments in 1.14
 
-Select Review & trends → Run review → Readers. Select a segment count to filter, then search or export the filtered results. Counts are per audience before search. The table and CSV include the reason, saved status, activity days, campaign counts and sending opportunities. Windows use Singapore calendar days including today.
+Select Insights → Run review → Readers. Select a segment count to filter, then search or export the filtered results. Counts are per audience before search. The table and CSV include the reason, saved status, activity days, campaign counts and sending opportunities. Windows use Singapore calendar days including today.
 
 - Excluded or unknown status covers excluded recipients and anyone without a saved subscribed status, even with observed activity.
 - Cold · review only is labelled Review inactivity in the data. It requires the six-month evidence described below.
@@ -55,7 +63,7 @@ These are initial review thresholds. No records are modified. Verify source repo
 ## Analytics
 
 - Campaign type performance compares lifetime unique opens and unique clickers divided by total deliveries. It groups selected sends by title and subject keywords. Precedence is webinar, commentary, bespoke, regular or normal notes, factsheets, then other. Inspect the source campaigns before making decisions.
-- Review & trends → Run review scans saved recipient activity for the selected audience over six calendar months in Singapore, including weekends. Activity from older campaigns counts if retrieved. The review ignores date, keyword and campaign type filters. A large history can take time. No audience records are changed. Keep CSV exports local.
+- Insights → Run review scans saved recipient activity for the selected audience over six calendar months in Singapore, including weekends. Activity from older campaigns counts if retrieved. The review ignores date, keyword and campaign type filters. A large history can take time. No audience records are changed. Keep CSV exports local.
 - Readers are grouped by email within each audience. Readers appear by latest activity first, then engagement. Review inactivity requires evidence of a send by the cutoff, sends in at least six different calendar months, enabled open tracking, saved subscribed status, no exclusion and no observed opens or clicks. Pending retries across any audience, incomplete recent sends or recent sends refreshed over seven days ago suppress this segment. Limited history gives the reasons. The app cannot verify that every campaign was imported or that tracking captured every read. A missing event cannot prove inactivity.
 - Domain, country, time zone and Singapore send hour compare recipient–campaign pairs on recent complete sends without recorded bounces. Rates count each pair at most once per action. Mailchimp location estimates may be missing or inaccurate. A domain can represent many firms. The first sync involving an old audience cache reloads its member profiles once for location fields. Old saved campaigns remain unchanged until individually refreshed or included in a chosen window.
 - Repeated links groups clicks by audience, email and URL, dropping utm_* and Mailchimp mc_cid/mc_eid parameters. Latest clicks appear first, then distinct days and click counts. Compare the source titles. No product is inferred automatically. Check for link scanners, redirects and administrative links before taking action.
@@ -76,7 +84,7 @@ Business days are Monday through Friday in Singapore (UTC+8). Today counts on we
 ## Reading the reports
 
 - Campaign dates show lifetime engagement for sends in range. Weekend sends appear on Friday. Click dates restrict activity to weekdays in the selected Singapore date range, including older sends. Delivered and open headline counts remain lifetime measures.
-- In Review & trends, select a click week for the Monday–Friday recipient breakdown. The date range limits activity, independently of campaign send dates. Clear dates for full weeks. Counts group by lower-case email across the selected audiences, search and campaign type. Distinct links use exact URLs. Repeated events count. Weekly CSV includes all ranked rows even when the display stops at 500.
+- In Insights, select a click week for the Monday–Friday recipient breakdown. The date range limits activity, independently of campaign send dates. Clear dates for full weeks. Counts group by lower-case email across the selected audiences, search and campaign type. Distinct links use exact URLs. Repeated events count. Weekly CSV includes all ranked rows even when the display stops at 500.
 - Missing identities stay in the local snapshot when available and are excluded from personal rankings. Incomplete refreshes may leave a previous snapshot visible. Check sync warnings and each campaign's updated time. **Older campaigns can have newer clicks outside the latest sync window.**
 - Open a campaign for the recipient ranking, clicked URLs, coverage, flow chart and link breakdown. The ranking CSV uses the visible top limit and filters. Weekly rankings include excluded contacts. Campaign follow-up exclusions include recorded bounces, unsubscribes, unavailable unsubscribe data and known non-subscribed statuses.
 - Activity may include scanners. Raw clicks do not establish purchase intent, suitability or permission to contact. Cached subscription status can be stale or unknown. Verify consent independently. Review any draft in Outlook and select the shared sender manually.
