@@ -1,4 +1,4 @@
-# Campaign Insights 1.16 (v1.1.6)
+# Campaign Insights 1.17 (v1.1.7)
 
 Internal application for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
@@ -19,7 +19,9 @@ Internal application for Windows. This local application reads Mailchimp Marketi
 
 The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate pre-upgrade backup. Keep newer history separately.
 
-## Review and sync in 1.16
+## Review and sync in 1.17
+
+The first launch builds a local cache of campaign totals. Subsequent launches reuse it. Open Database & speed to see the time from browser navigation to the first paint of the full campaign list, including local reads. This excludes Python startup and Mailchimp sync. Recipient activity loads on demand for rankings, click dates and analysis.
 
 Sync covers all audiences. Select one audience for reporting. The app remembers the selection and otherwise starts with the audience of the most recent send. Expand a sync log to scroll through sends, newest first (SGT). Undated entries appear last. Open Dates & measures for the calendar or expand Rank recipients below the campaign list for combined rankings.
 

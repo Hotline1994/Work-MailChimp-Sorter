@@ -108,6 +108,43 @@ def initialize():
             COMMIT;
         """)
 
+        if 'card' not in {row[1] for row in db.execute('PRAGMA table_info(campaign_index)')}:
+            db.execute('ALTER TABLE campaign_index ADD COLUMN card TEXT')
+
+
+def campaign_card(item):
+    fields = ('id','title','subject','audience','audience_id','sent','warnings')
+    card = {key:item.get(key) for key in fields}
+    card['title'] = item.get('title') or item['id']
+    report = item['report']
+    card['report'] = {key:report[key] for key in
+                      ('emails_sent','bounces','clicks','opens','unsubscribed') if key in report}
+    return json.dumps(card,separators=(',',':'))
+
+
+def card_batch(db, ids):
+    # Index triggers invalidate cards on any change to the underlying campaign.
+    cards, changes = [], []
+    for cid in ids:
+        row = db.execute('SELECT revision,card FROM campaign_index WHERE id=?',(cid,)).fetchone()
+        if not row:
+            continue
+        revision, raw = row
+        if not raw:
+            source = db.execute('SELECT coalesce(i.summary,c.data) FROM campaign_index i '
+                                'JOIN campaigns c ON c.id=i.id WHERE i.id=? AND i.revision=?',
+                                (cid,revision)).fetchone()
+            if not source:
+                continue
+            item = json.loads(source[0])
+            metadata = validate_snapshot(cid,item)
+            raw = campaign_card(item)
+            changes.append((*metadata,raw,cid,revision))
+        cards.append(raw)
+    if changes:
+        db.executemany('UPDATE campaign_index SET title=?,sent=?,partial=?,card=? WHERE id=? AND revision=?',changes)
+    return '['+','.join(cards)+']'
+
 
 def validate_snapshot(cid,item):
     if (not isinstance(item,dict) or item.get('id') != cid or
@@ -611,8 +648,8 @@ def save_snapshot(item, pending, writer=None):
         else:
             db.execute('INSERT INTO campaigns(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
                        (cid,json.dumps(item)))
-            db.execute('UPDATE campaign_index SET title=?,sent=?,partial=? WHERE id=?',
-                       (*validate_snapshot(cid,item),cid))
+            db.execute('UPDATE campaign_index SET title=?,sent=?,partial=?,card=? WHERE id=?',
+                       (*validate_snapshot(cid,item),campaign_card(item),cid))
         if not warnings:
             db.execute('INSERT OR REPLACE INTO settings(name,data) VALUES (?,?)',
                        ('retry_ids',json.dumps(sorted(pending-{cid}))))
@@ -1019,10 +1056,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == '/api/data':
                 with connect() as db:
-                    revisions = dict(db.execute('SELECT id,revision FROM campaign_index ORDER BY id'))
+                    revisions = dict(db.execute('SELECT id,revision FROM campaign_index ORDER BY sent DESC,id'))
                 return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'state': sync_status(), 'preferences': setting('preferences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
             if self.path == '/api/status':
                 return self.reply({'state': sync_status(), 'connected': bool(KEY)})
+            if self.path.startswith('/api/cards?'):
+                ids = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('id', [])
+                if not 1 <= len(ids) <= 100:
+                    return self.reply({'error': 'Invalid batch size'}, 400)
+                with connect() as db:
+                    payload = card_batch(db,ids)
+                return self.reply(payload.encode(),content='application/json; charset=utf-8')
             if self.path.startswith('/api/overview?') or self.path.startswith('/api/batch?'):
                 ids = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('id', [])
                 if self.path.startswith('/api/overview?') and 1 <= len(ids) <= 50:

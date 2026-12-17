@@ -1,5 +1,10 @@
 # Change history
 
+## 1.1.7 — tracking label 1.17
+
+- Restored a light interface. Cached campaign list fields separately and deferred activity requests until needed.
+- Added an early send preview for large libraries and a local startup timing readout.
+
 ## 1.1.6 — tracking label 1.16
 
 - Added compact full-width navigation, individual audience views and scrollable sync logs.
