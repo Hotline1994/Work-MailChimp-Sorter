@@ -1,5 +1,10 @@
 # Change history
 
+## 1.2.0 — tracking label 1.20
+
+- Placed the calendar beside recent sends, moved setup into Settings and added a follow-up window selector above campaign results.
+- Collapsed advanced date controls and the Insights calendar to prioritize reports.
+
 ## 1.1.9 — tracking label 1.19
 
 - Added local CSV domain exclusions for outreach, including subdomains.

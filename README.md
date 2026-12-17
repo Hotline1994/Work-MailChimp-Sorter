@@ -1,4 +1,4 @@
-# Campaign Insights 1.19 (v1.1.9)
+# Campaign Insights 1.20 (v1.2.0)
 
 Internal application for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
@@ -19,7 +19,7 @@ Internal application for Windows. This local application reads Mailchimp Marketi
 
 The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate pre-upgrade backup. Keep newer history separately.
 
-## Outreach settings in 1.19
+## Outreach settings in 1.20
 
 Open Settings → Domain exclusions → Import CSV. Use a UTF-8 file up to 1 MB with a column named domain or one domain per line. Enter domains without URLs or email addresses. Import merges entries. Review and save to apply. Remove a line and save to unblock it. Keep this file private.
 
@@ -29,15 +29,15 @@ Homepage labels are estimates from URL paths, including root, home and common in
 
 Customize the subject and body in Email templates. The first matching campaign template wins, falling back to the first template. Set Outlook as the Windows default for MAILTO. Contact opens a prefilled new draft. Missing placeholders or long messages prompt for editing first. Verify the recipient and permission, send from Outlook, then mark Contacted manually.
 
-## Marketing and Operations in 1.19
+## Marketing and Operations in 1.20
 
-Calendar opens first. Settings lets you assign separate Mailchimp lists to Internal and External. Verify suggested matches before use. Sync still downloads all lists. Insights contains campaign graphs and longer-term reports.
+Calendar opens beside recent campaigns on desktop. Choose 24 hours or 7 days above the list to set the follow-up window. Window closed means the time has elapsed. Refresh to confirm activity coverage. Expand Custom dates & measures for date ranges. Settings lets you assign separate Mailchimp lists to Internal and External. Verify suggested matches before use. Sync still downloads all lists. Insights contains campaign graphs and longer-term reports.
 
 Select a campaign dot or Follow up. Choose the first 24 hours or seven days after the actual send. Windows include weekends and exclude events at the end timestamp. Refresh the campaign after the window closes. Rankings use saved clicks, then distinct URLs, latest click and email. They ignore calendar click-date filters. Automated clicks are possible.
 
 Top X applies before filtering statuses. Export pending CSV includes only pending contacts within that top X. Check subscription permissions before outreach. Contacted and Dismissed persist per campaign and email across both windows on this computer. Other PCs do not share these changes. Local data deletion removes them. Keep exported files private.
 
-## Review and sync in 1.19
+## Review and sync in 1.20
 
 The first launch builds a local cache of campaign totals. Subsequent launches reuse it. Open Sync → Database & speed to see the time from browser navigation to the first paint of the full campaign list, including local reads. This excludes Python startup and Mailchimp sync. Recipient activity loads on demand for rankings, click dates and analysis.
 
