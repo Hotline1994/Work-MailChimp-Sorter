@@ -1,5 +1,10 @@
 # Change history
 
+## 1.1.6 — tracking label 1.16
+
+- Added compact full-width navigation, individual audience views and scrollable sync logs.
+- Prioritized recent sends and activity. Calendar and recipient rankings render on demand.
+
 ## 1.1.5 — tracking label 1.15
 
 - Separated review and sync locks. Review reads campaign revisions, pending IDs and activity in one SQLite snapshot. Audience selection skips unrelated cached campaigns before decoding full records.

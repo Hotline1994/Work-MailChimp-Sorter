@@ -558,8 +558,11 @@ def inventory():
 
 def worklist(mode, selected, pending, labels):
     if selected or mode == 'retry':
-        return [{'id': cid, 'lookup': True, 'settings': {'title': labels.get(cid)}} for cid in ([selected] if selected else sorted(pending))]
-    params = {'status': 'sent'}
+        with connect() as db:
+            known = dict(db.execute('SELECT id,sent FROM campaign_index'))
+        pending = sorted(pending, key=lambda cid: known.get(cid) or '', reverse=True)
+        return [{'id': cid, 'lookup': True, 'send_time': known.get(cid), 'settings': {'title': labels.get(cid)}} for cid in ([selected] if selected else pending)]
+    params = {'status': 'sent', 'sort_field': 'send_time', 'sort_dir': 'DESC'}
     start = None
     if mode != 'all':
         start = instant(cutoff(days={'week':5, 'month':22}[mode]))
@@ -575,7 +578,8 @@ def worklist(mode, selected, pending, labels):
             if sent < start:
                 continue
         result[cid] = c
-    return list(result.values())
+    minimum = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
+    return sorted(result.values(), key=lambda c: instant(c.get('send_time')) or minimum, reverse=True)
 
 
 def coverage(item):
@@ -625,7 +629,7 @@ def sync(selected=None, reserved=False, mode='week'):
     MEMBER_CACHE = {}
     SYNC_START = time.monotonic()
     STATE.update(running=True, message='Checking local database…', mode=mode, total=0, completed=0,
-                 failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={},
+                 failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={}, campaign_sent={},
                  saved_campaigns=[], finished_at=None, database=None, requests=0, retries=0, endpoints={}, check_seconds=0, save_seconds=0, elapsed=0)
     checked = False
     connections = ExitStack()
@@ -648,7 +652,8 @@ def sync(selected=None, reserved=False, mode='week'):
         campaigns = worklist(mode, selected, pending, labels)
         pending.update(c['id'] for c in campaigns)
         save_setting('retry_ids',sorted(pending))
-        STATE.update(total=len(campaigns), campaign_labels={c['id']:campaign_label(c) for c in campaigns},
+        STATE.update(total=len(campaigns), campaign_sent={c['id']:c.get('send_time') for c in campaigns},
+                     campaign_labels={c['id']:campaign_label(c) for c in campaigns},
                      message=f'Downloading {len(campaigns)} campaigns…')
 
         def download(c):
@@ -659,6 +664,7 @@ def sync(selected=None, reserved=False, mode='week'):
                 if c.get('id') != cid:
                     raise ValueError('campaigns: mismatched ID')
                 STATE['campaign_labels'][cid] = campaign_label(c)
+                STATE['campaign_sent'][cid] = c.get('send_time')
             return report(c)
 
         # Keep at most three large report objects live. Only this thread commits campaigns.
@@ -986,9 +992,11 @@ def reader_review(audience='', now=None, snapshot=None, retry_ids=None):
                      x['opens'],x['clicks'],x['last'],reason,len(x['recent_days']),
                      *x['activity_windows'],*x['opportunities'],x['status'] or 'Unknown'])
     rows.sort(key=lambda r:(-r[5],-r[7],-r[6],r[3]))
+    rows.sort(key=lambda r:r[8], reverse=True)
     links = [[r['email'],r['audience'],r['url'],r['clicks'],len(r['days']),len(r['campaigns']),r['last'], ' | '.join(r['campaigns'].values())]
              for r in repeated.values() if r['clicks']>1]
     links.sort(key=lambda r:(-r[4],-r[3]))
+    links.sort(key=lambda r:r[6], reverse=True)
     trends = [[dim,label,n,o,k,round(100*o/n,1),round(100*k/n,1)] for (dim,label),(n,o,k) in groups.items()]
     trends.sort(key=lambda r:(-r[4],-r[2]))
     return dict(start=str(start),end=str(today),sends=sends,partial=incomplete,stale=stale,
@@ -1079,7 +1087,7 @@ class Handler(BaseHTTPRequestHandler):
                     LOCK.release()
                     raise ValueError('Enter your API key first')
                 STOP.clear()
-                STATE.update(running=True, message='Starting sync…', total=0, completed=0, failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={}, saved_campaigns=[])
+                STATE.update(running=True, message='Starting sync…', total=0, completed=0, failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={}, campaign_sent={}, saved_campaigns=[])
                 try:
                     threading.Thread(target=sync, args=(data.get('id'), True, mode), daemon=True).start()
                 except Exception:
