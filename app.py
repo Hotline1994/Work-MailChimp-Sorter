@@ -1,5 +1,7 @@
 """Local Mailchimp analytics. Standard-library runtime; API key stays in memory."""
 import base64, calendar, concurrent.futures, datetime as dt, hashlib, json, os, re, secrets, sqlite3, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser
+import csv
+import io
 import http.client
 import ssl
 import random
@@ -1045,6 +1047,44 @@ def reader_review(audience='', now=None, snapshot=None, retry_ids=None):
                 pending=len(pending),readers=rows,links=links,trends=trends)
 
 
+def domain_list(source):
+    """Read a local one-column list or a CSV with a named domain column."""
+    if not isinstance(source, str):
+        raise ValueError('Choose a UTF-8 CSV file.')
+    rows = csv.reader(io.StringIO(source.lstrip('\ufeff')), strict=True)
+    column = None
+    domains = set()
+    single = False
+    try:
+        for row in rows:
+            if not any(field.strip() for field in row):
+                continue
+            if column is None:
+                headers = [col.strip().lower().replace('_',' ') for col in row]
+                names = [i for i,h in enumerate(headers) if h in ('domain','domains','email domain')]
+                if len(names)==1:
+                    column = names[0]
+                    continue
+                if len(row)!=1:
+                    raise ValueError('Include one column named domain.')
+                column, single = 0, True
+            if column >= len(row) or (single and len(row)!=1):
+                raise ValueError(f'Missing or extra column on line {rows.line_num}.')
+            domain = row[column].strip().lower().removeprefix('@').removesuffix('.')
+            try:
+                domain = domain.encode('idna').decode('ascii').lower()
+            except UnicodeError:
+                domain = ''
+            parts = domain.split('.')
+            if (len(domain)>253 or len(parts)<2 or parts[-1].isdigit() or
+                any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', part) for part in parts)):
+                raise ValueError(f'Invalid domain on line {rows.line_num}. Use a domain without an address or URL.')
+            domains.add(domain)
+    except csv.Error:
+        raise ValueError(f'Invalid CSV near line {rows.line_num}.') from None
+    return sorted(domains)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def reply(self, data, status=200, content='application/json'):
@@ -1062,7 +1102,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/api/data':
                 with connect() as db:
                     revisions = dict(db.execute('SELECT id,revision FROM campaign_index ORDER BY sent DESC,id'))
-                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'state': sync_status(), 'preferences': setting('preferences', {}), 'audiences': setting('audiences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
+                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'state': sync_status(), 'excluded_domains': setting('excluded_domains', []), 'preferences': setting('preferences', {}), 'audiences': setting('audiences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
             if self.path == '/api/status':
                 return self.reply({'state': sync_status(), 'connected': bool(KEY)})
             if self.path.startswith('/api/cards?'):
@@ -1093,7 +1133,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('X-Local-Token') != TOKEN: return self.reply({'error': 'Forbidden'}, 403)
         try:
             length = int(self.headers.get('Content-Length', 0))
-            if length > 100000: raise ValueError('Request too large')
+            if length < 0 or length > (4000000 if self.path=='/api/domains' else 100000): raise ValueError('Request too large')
             data = json.loads(self.rfile.read(length))
             if self.path == '/api/key':
                 if STATE['running']: raise ValueError('Wait for syncing to finish')
@@ -1108,6 +1148,17 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 finally:
                     LOCK.release()
+            elif self.path == '/api/domains':
+                domains = domain_list(data.get('csv'))
+                if data.get('save') is True:
+                    with connect() as db:
+                        db.execute('BEGIN IMMEDIATE')
+                        old = db.execute("SELECT data FROM settings WHERE name='excluded_domains'").fetchone()
+                        if data.get('previous') != (json.loads(old[0]) if old else []):
+                            raise ValueError('Domain list changed. Reload before editing.')
+                        db.execute('INSERT OR REPLACE INTO settings VALUES (?,?)',
+                                   ('excluded_domains',json.dumps(domains)))
+                return self.reply({'domains':domains})
             elif self.path == '/api/audiences':
                 mapping = {key:data.get(key,'') for key in ('Internal','External')}
                 if any(not isinstance(v,str) or len(v)>200 for v in mapping.values()):

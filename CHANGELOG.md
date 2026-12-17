@@ -1,5 +1,10 @@
 # Change history
 
+## 1.1.9 — tracking label 1.19
+
+- Added local CSV domain exclusions for outreach, including subdomains.
+- Labeled homepage and deeper clicks and added Contact with editable subject and body templates.
+
 ## 1.1.8 — tracking label 1.18
 
 - Made Calendar the home view and grouped graphs under Insights. Added Internal and External list assignments.
