@@ -1,5 +1,11 @@
 # Change history
 
+## 1.2.1 - tracking label 1.21
+
+- Prioritised new reports and outstanding follow-up windows, with bounded Week catch-up for known sends.
+- Added the first complete save time and access to saved reports during sync.
+- Distinguished in-progress windows, requests started before the deadline, legacy snapshots and incomplete refreshes.
+
 ## 1.2.0 — tracking label 1.20
 
 - Placed the calendar beside recent sends, moved setup into Settings and added a follow-up window selector above campaign results.

@@ -140,9 +140,9 @@ body.insights #calendarPanel{margin-bottom:12px}body.insights .calendar-layout{d
 #desk:has(#campaignList.noData) #campaignList{align-self:stretch}
 #desk:has(#campaignList.noData) #empty{padding-top:clamp(50px,12vh,142px)}
 @media(max-width:760px){#workspaceTitle{font-size:16px}#syncMenu #status{max-width:32%}#desk:has(#campaignList.noData) #campaignList{order:-1;min-height:0}#desk:has(#campaignList.noData) #empty{padding:16px 0}}
-</style><header><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#146750"/><path d="M8 22v-6m8 6V8m8 14V12" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>Campaign Insights</strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Calendar</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Insights</button><button id="navTemplates"><span class="nav-icon">▤</span>Templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Settings</button></nav><span>1.20 · SGT</span></header><main>
+</style><header><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#146750"/><path d="M8 22v-6m8 6V8m8 14V12" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>Campaign Insights</strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Calendar</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Insights</button><button id="navTemplates"><span class="nav-icon">▤</span>Templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Settings</button></nav><span>1.21 · SGT</span></header><main>
 <details id="syncMenu"><summary aria-label="Sync options"><span id="status" role="status"></span><span id="workspaceTitle">Campaign calendar</span></summary><section id="syncBar"><strong>Sync · all audiences</strong><button id="templates" hidden>Email templates</button><div class="row" id="controls">
-<button id="sync" data-mode="week">Sync week · 5 weekdays</button>
+<button id="sync" data-mode="week">Sync week · 7-day coverage</button>
 <button data-mode="month">Sync month · 22 weekdays</button>
 <button class="secondary" data-mode="all">Sync All</button>
 <button class="secondary" data-mode="retry">Retry Failed / Partial</button>
@@ -252,8 +252,16 @@ function syncProgress(){
  const s=data.state,root=$('syncProgress');
  if(!s.running&&!s.total&&!s.finished_at){root.replaceChildren();return}
  const done=(s.completed||0)+(s.failed||0)+(s.partial||0);
- if(!root.childElementCount)root.innerHTML='<div id="syncStats"></div><div id="syncLogs"></div><div id="syncTiming"></div>';
+ if(!root.childElementCount)root.innerHTML='<div id="syncStats"></div><p id="firstSaved" hidden></p><div id="syncLogs"></div><div id="syncTiming"></div>';
  $('syncStats').innerHTML=`<div class="sync-stats"><span><strong>${s.completed||0}</strong> saved</span><span><strong>${s.partial||0}</strong> partial</span><span><strong>${(s.active||[]).length}</strong> downloading</span><span><strong>${Math.max(0,(s.total||0)-done-(s.active||[]).length)}</strong> queued</span><span><strong>${s.failed||0}</strong> failed</span><span>${s.finished_at&&!s.running?'Last attempt '+esc(date(s.finished_at)):esc(s.total||0)+' campaigns in this sync'}</span></div><progress aria-label="Campaign sync progress" max="${Math.max(1,s.total||0)}" value="${done}"></progress>`;
+ const first=$('firstSaved');
+ const id=s.saved_campaigns?.[0];
+ first.hidden=!id||s.first_saved_seconds==null;
+ if(!first.hidden && first.dataset.key!==id+'|'+s.first_saved_seconds){
+  first.dataset.key=id+'|'+s.first_saved_seconds;
+  first.innerHTML='First complete report saved in '+esc(s.first_saved_seconds)+' s. <button>View report</button> '+esc(s.campaign_labels?.[id]||id);
+  first.querySelector('button').onclick=()=>openReport(id,false,true);
+ }
  const timing=$('syncTiming');
  timing.innerHTML=timingSummary(s,new Set(timing.querySelector('details[open]')?['timing']:[]));
  for(const [key,title,items] of [
@@ -278,6 +286,14 @@ function syncProgress(){
    }).sort(newestFirstLog);
    const top=box.scrollTop;
    box.innerHTML=rows.map(r=>`<p><time>${esc(r.sent?reportingDateExact(r.sent):'Undated')}</time> ${esc(r.text)}</p>`).join('');
+   if(key==='saved'){
+    Array.from(box.children).forEach((line,index)=>{
+     const view=document.createElement('button');
+     view.textContent='View';
+     view.onclick=()=>openReport(rows[index].id,false,true);
+     line.append(' ',view);
+    });
+   }
    box.scrollTop=top;
   };
   if(panel.open&&(key==='active'||panel.count!==items.length))panel.fill();
@@ -330,6 +346,8 @@ async function refresh(){
  try{
  const priorAudience=$('audience').value;const meta=await api('data');
  skippedDomains=new Set(meta.excluded_domains||[]);data.state=meta.state;data.connected=meta.connected;updateStatus();
+ data.templates=meta.templates;
+ data.retry_ids=meta.retry_ids||[];
  if(meta.state.running)return;
  const campaigns=[],missing=[];
  const prior=new Map(data.campaigns.map(c=>[c.id,c]));
@@ -375,7 +393,7 @@ if(campaigns.length&&!options.length){
  $('listNote').textContent='Assign the two audience lists to start.';
 }
 if(!campaigns.length||priorAudience!==$('audience').value){
- if(priorAudience||!campaigns.length)selected=null;
+ if((priorAudience||!campaigns.length)&&!fromSyncLog)selected=null;
  clearReview();
 }
 $('recentPreview').hidden=true;
@@ -427,7 +445,7 @@ async function loadActivity(pending,generation){
  }}
 }
 function render(){
- if(!selected){$('desk').hidden=false;$('detail').hidden=true}
+ if(!selected){fromSyncLog=false;$('desk').hidden=false;$('detail').hidden=true}
  $('recentPreview').hidden=true;
  const generation=++renderGeneration;
  $('activityStatus').textContent='';
@@ -463,7 +481,7 @@ function render(){
  if(!cs.length){
   const setup=!data.campaigns.length,missing=!$('audience').value,connect=setup&&!data.connected;
   const heading=connect?'Connect Mailchimp':setup?'Import your campaigns':missing?'Choose your audiences':'No campaigns match';
-  const hint=connect?'Connect once per session to sync your campaign reports.':setup?'Start with the latest five weekdays.':missing?'Assign your Internal and External lists in Settings.':'Clear the search, type and date filters to see all sends.';
+  const hint=connect?'Connect once per session to sync your campaign reports.':setup?'Start with the latest seven days.':missing?'Assign your Internal and External lists in Settings.':'Clear the search, type and date filters to see all sends.';
   $('empty').innerHTML=`<svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true"><rect width="48" height="48" rx="15" fill="#eaf4ef"/><path d="M12 16h24v17H12zM12 16l12 10 12-10" fill="none" stroke="#186b54" stroke-linejoin="round" stroke-width="2"/></svg><strong>${heading}</strong><p>${hint}</p><button id="startHere">${connect?'Add API key':setup?'Sync week':missing?'Assign lists':'Clear filters'}</button>`;
   $('startHere').onclick=()=>{
    if(connect||(!setup&&missing)){showSettings();$(connect?'key':'internalList').focus()}
@@ -473,7 +491,7 @@ function render(){
  }
  $('campaignList').querySelector('.pager').hidden=cs.length===0;
  $('campaignList').querySelector('.scroll').hidden=cs.length===0;
- $('campaignCount').textContent='('+cs.length+')';$('orderBadge').textContent=$('sort').value==='sent'?'Newest first':'Most clicks';const total=(fn)=>cs.reduce((sum,c)=>sum+fn(c),0);$('overview').innerHTML=[['Campaigns in view',cs.length],['Emails delivered',total(delivered)],['Recorded clicks',total(c=>c.report.clicks?.clicks_total||0)],['Unique clickers across sends',total(c=>c.report.clicks?.unique_subscriber_clicks||0)]].map(([label,value])=>`<div class="metric">${label}<b>${value.toLocaleString('en-SG')}</b></div>`).join('');$('trendCharts').hidden=clickMode();$('overview').classList.toggle('click-mode',clickMode());const size=Number($('pageSize').value)||10;const pages=Math.max(1,Math.ceil(cs.length/size));campaignPage=Math.min(campaignPage,pages-1);$('pageLabel').textContent=`Page ${campaignPage+1} of ${pages} · ${cs.length} campaigns`;$('prevPage').disabled=campaignPage===0;$('nextPage').disabled=campaignPage>=pages-1;$('campaigns').innerHTML=cs.slice(campaignPage*size,(campaignPage+1)*size).map(c=>`<tr><td>${esc(c.title)}${c.warnings?.length?`<small title="${esc(c.warnings.join('; '))}">⚠ Partial data</small>`:''}<small>${esc(campaignType(c))}</small></td><td title="${esc(date(c.sent))}">${esc(shortDate(c.sent))}</td><td>${delivered(c).toLocaleString('en-SG')}</td><td>${(c.report.clicks?.clicks_total||0).toLocaleString('en-SG')}</td><td><button data-id="${esc(c.id)}">Follow up →</button><small>${checkpointLabel(c)}</small></td></tr>`).join('');$('campaigns').querySelectorAll('button').forEach(b=>b.onclick=()=>{openReport(b.dataset.id)});if(!cs.some(c=>c.id===selected))selected=null;detail()}
+ $('campaignCount').textContent='('+cs.length+')';$('orderBadge').textContent=$('sort').value==='sent'?'Newest first':'Most clicks';const total=(fn)=>cs.reduce((sum,c)=>sum+fn(c),0);$('overview').innerHTML=[['Campaigns in view',cs.length],['Emails delivered',total(delivered)],['Recorded clicks',total(c=>c.report.clicks?.clicks_total||0)],['Unique clickers across sends',total(c=>c.report.clicks?.unique_subscriber_clicks||0)]].map(([label,value])=>`<div class="metric">${label}<b>${value.toLocaleString('en-SG')}</b></div>`).join('');$('trendCharts').hidden=clickMode();$('overview').classList.toggle('click-mode',clickMode());const size=Number($('pageSize').value)||10;const pages=Math.max(1,Math.ceil(cs.length/size));campaignPage=Math.min(campaignPage,pages-1);$('pageLabel').textContent=`Page ${campaignPage+1} of ${pages} · ${cs.length} campaigns`;$('prevPage').disabled=campaignPage===0;$('nextPage').disabled=campaignPage>=pages-1;$('campaigns').innerHTML=cs.slice(campaignPage*size,(campaignPage+1)*size).map(c=>`<tr><td>${esc(c.title)}${c.warnings?.length?`<small title="${esc(c.warnings.join('; '))}">⚠ Partial data</small>`:''}<small>${esc(campaignType(c))}</small></td><td title="${esc(date(c.sent))}">${esc(shortDate(c.sent))}</td><td>${delivered(c).toLocaleString('en-SG')}</td><td>${(c.report.clicks?.clicks_total||0).toLocaleString('en-SG')}</td><td><button data-id="${esc(c.id)}">Follow up →</button><small>${checkpointLabel(c)}</small></td></tr>`).join('');$('campaigns').querySelectorAll('button').forEach(b=>b.onclick=()=>{openReport(b.dataset.id)});if(!fromSyncLog&&!cs.some(c=>c.id===selected))selected=null;detail()}
 let reportFilter=null, linkMetric='total_clicks';
 function flowModel(c){
  const unique=new Map();for(const p of c.people)unique.set(p.email.toLowerCase(),p);
@@ -595,9 +613,20 @@ let followWindow=24, followLimit=10, followStatus='All', outreach={}, chartView=
 const shortFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Singapore'});
 function shortDate(sent){return Number.isFinite(Date.parse(sent))?shortFormat.format(new Date(sent)):'—'}
 function checkpointLabel(c){
- const remaining=Date.parse(c.sent)+followWindow*3600000-Date.now();
- if(!Number.isFinite(remaining))return 'Date unknown';
- return remaining>0?'Ends in '+Math.ceil(remaining/3600000)+'h':'Window closed';
+ const end=Date.parse(c.sent)+followWindow*3600000;
+ const saved=Date.parse(c.synced);
+ const capture=Date.parse(c.activity_started);
+ if(c.partial||c.warnings?.length||c.unresolved?.length)return 'Incomplete report';
+ const queued=data.state?.running&&Object.hasOwn(data.state.campaign_sent||{},c.id);
+ const committed=data.state?.running&&data.state.saved_campaigns?.includes(c.id);
+ if(queued&&!committed)return 'Refresh pending';
+ if(data.retry_ids?.includes(c.id)&&!committed)return 'Incomplete refresh - retry';
+ if(!Number.isFinite(end))return 'Date unknown';
+ if(Date.now()<end)return 'In progress - ends '+date(end)+' SGT';
+ if(!Number.isFinite(saved)||saved<Date.parse(c.sent))return 'Check coverage - refresh';
+ if(saved<end)return 'Refresh due';
+ if(!Number.isFinite(capture))return 'Saved time only - refresh to verify';
+ return capture>=end&&capture<=saved?'Complete':'Refresh due';
 }
 function renderFollowup(c){
  const sent=Date.parse(c.sent), updated=Date.parse(c.synced);
@@ -605,7 +634,7 @@ function renderFollowup(c){
  <div class="section-head"><button class="secondary" id="back">← Calendar</button>
  <div class="row"><button class="secondary" id="campaignInsights">Campaign insights</button>
  <button id="resync" ${data.state?.running?'disabled':''}>Refresh campaign</button></div></div>
- <div class="eyebrow">Operations · ${esc($('audience').selectedOptions[0]?.textContent)}</div>
+ <div class="eyebrow">Operations · ${esc(c.audience||c.audience_id||'Unknown audience')}</div>
  <h1>${esc(c.title)}</h1>
  <p>Sent ${esc(date(c.sent))} · Updated ${esc(date(c.synced))} · SGT</p>
  <div class="row filters">
@@ -625,9 +654,7 @@ function renderFollowup(c){
  function rank(){
   const end=sent+followWindow*3600000;
   const snapshot=Math.min(end,updated,Date.now());
-  const warning=!Number.isFinite(snapshot)?'Missing timestamps. Refresh this campaign.':
-    Date.now()<end?'In progress. Window ends '+date(end)+' SGT.':
-    updated<end?'Refresh required. Last sync was before the window closed.':'Window closed.';
+  const warning=checkpointLabel(c);
   ranked=[];
   for(const person of c.people){
    if(person.excluded||!person.email||skipDomain(person.email))continue;
@@ -645,7 +672,7 @@ function renderFollowup(c){
    if(clicks)ranked.push({person,clicks,home,deep,links:[...links],last,key:person.email.trim().toLowerCase()});
   }
   ranked.sort((a,b)=>b.clicks-a.clicks||b.links.length-a.links.length||b.last-a.last||a.key.localeCompare(b.key));
-  $('coverage').textContent=warning+' '+ranked.length+' eligible clickers. '+(c.warnings||[]).join(' · ');
+  $('coverage').textContent=warning+'. '+ranked.length+' ranked clickers. '+(c.warnings||[]).join(' · ');
   draw();
  }
  function draw(){
@@ -712,16 +739,26 @@ function fillDraft(){
 async function runRefresh(){try{await refresh()}catch(e){$('status').textContent=e.message}}
 async function run(fn){try{await fn();await refresh()}catch(e){$('status').textContent=e.message}}
 let fullCampaign=null, weeklyRows=[];
-async function openReport(id,graphs=false){
+let fromSyncLog=false;
+async function openReport(id,graphs=false,fromLog=false){
+ fromSyncLog=fromLog;
  selected=id;reportFilter=null;chartView=graphs;followStatus='All';
  try{
   const [[campaign],saved]=await Promise.all([api('batch?id='+encodeURIComponent(id)),api('outreach',{id})]);
   if(selected!==id)return;
   if(!campaign)throw Error('Campaign unavailable');
+  if(fromLog){
+   if(!campaign.audience_id)throw Error('Campaign has no saved audience. Check Settings.');
+   if(Array.from($('audience').options).some(option=>option.value===campaign.audience_id)){
+    if($('audience').value!==campaign.audience_id)clearReview();
+    $('audience').value=campaign.audience_id;
+   }
+   $('syncMenu').open=false;
+  }
   outreach=saved;fullCampaign=campaign;
   detail();
   $('detail').scrollIntoView({block:'start'});
- }catch(e){selected=null;$('status').textContent=e.message}
+ }catch(e){if(selected===id){selected=null;fromSyncLog=false;$('status').textContent=e.message}}
 }
 function weekday(s){
  if(!s || !/(Z|[+-]\d\d:\d\d)$/i.test(s))return -1;

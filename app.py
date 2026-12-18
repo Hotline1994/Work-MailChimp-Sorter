@@ -120,8 +120,9 @@ def initialize():
 
 
 def campaign_card(item):
-    fields = ('id','title','subject','audience','audience_id','sent','warnings')
+    fields = ('id','title','subject','audience','audience_id','sent','warnings','synced','activity_started','partial')
     card = {key:item.get(key) for key in fields}
+    card['partial'] = bool(item.get('warnings') or item.get('unresolved') or item.get('partial'))
     card['title'] = item.get('title') or item['id']
     report = item['report']
     card['report'] = {key:report[key] for key in
@@ -424,6 +425,8 @@ def report(c):
             warnings.append(endpoint + ": " + error_message(exc))
             return [], False
 
+    # Use a conservative lower bound for multi-page activity requests.
+    activity_started = now_iso()
     # Keep the campaign queue small while overlapping independent HTTP calls.
     if ENDPOINTS is None:
         r = api(path)
@@ -511,7 +514,7 @@ def report(c):
         warnings.append('email-activity: clicks below report total')
     if unresolved: warnings.append(f'{len(unresolved)} recipient records without resolved email; retained separately, excluded from rankings.')
     if malformed: warnings.append(f'{malformed} recipient records with missing or malformed email-activity.')
-    return {'id': c['id'], 'open_tracking': (c.get('tracking') or {}).get('opens'), 'title': c.get('settings', {}).get('title') or r.get('campaign_title') or c['id'], 'subject': c.get('settings', {}).get('subject_line', ''), 'audience': r.get('list_name') or c.get('recipients', {}).get('list_name', 'Unknown'), 'audience_id': c.get('recipients', {}).get('list_id', ''), 'sent': c.get('send_time', ''), 'report': r, 'people': people, 'links': links, 'synced': dt.datetime.now(dt.timezone.utc).isoformat(), 'warnings': warnings, 'unresolved': unresolved}
+    return {'id': c['id'], 'activity_started': activity_started, 'open_tracking': (c.get('tracking') or {}).get('opens'), 'title': c.get('settings', {}).get('title') or r.get('campaign_title') or c['id'], 'subject': c.get('settings', {}).get('subject_line', ''), 'audience': r.get('list_name') or c.get('recipients', {}).get('list_name', 'Unknown'), 'audience_id': c.get('recipients', {}).get('list_id', ''), 'sent': c.get('send_time', ''), 'report': r, 'people': people, 'links': links, 'synced': dt.datetime.now(dt.timezone.utc).isoformat(), 'warnings': warnings, 'unresolved': unresolved}
 
 def cutoff(now=None, days=5):
     now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone(dt.timedelta(hours=8)))
@@ -600,16 +603,40 @@ def inventory():
                 partial=len(partials), complete=len(labels)-len(partials), size=size, success=success), partials, labels
 
 
-def worklist(mode, selected, pending, labels):
-    if selected or mode == 'retry':
-        with connect() as db:
-            known = dict(db.execute('SELECT id,sent FROM campaign_index'))
-        pending = sorted(pending, key=lambda cid: known.get(cid) or '', reverse=True)
-        return [{'id': cid, 'lookup': True, 'send_time': known.get(cid), 'settings': {'title': labels.get(cid)}} for cid in ([selected] if selected else pending)]
+def worklist(mode, selected, pending, labels, now=None):
+    now = (now or dt.datetime.now(SGT)).astimezone(SGT)
+    week_start = now-dt.timedelta(hours=168)
+    oldest = now-dt.timedelta(days=14)
+    with connect() as db:
+        known = dict(db.execute('SELECT id,sent FROM campaign_index'))
+
+        def lookup(cid):
+            return {'id': cid, 'lookup': True, 'send_time': known.get(cid),
+                    'settings': {'title': labels.get(cid)}}
+
+        if selected or mode == 'retry':
+            ids = [selected] if selected else sorted(pending, key=lambda cid: known.get(cid) or '', reverse=True)
+            return [lookup(cid) for cid in ids]
+
+        # Read capture metadata only for the bounded catch-up interval.
+        recent, captures = {}, {}
+        for cid, value in known.items():
+            sent = instant(value)
+            if not sent or not oldest <= sent <= now:
+                continue
+            check_stop()
+            recent[cid] = sent
+            row = db.execute('SELECT card,partial FROM campaign_index WHERE id=?', (cid,)).fetchone()
+            if row and not row[1]:
+                card = json.loads(row[0]) if row[0] else {}
+                captures[cid] = instant(card.get('activity_started'))
+
     params = {'status': 'sent', 'sort_field': 'send_time', 'sort_dir': 'DESC'}
     start = None
     if mode != 'all':
-        start = instant(cutoff(days={'week':5, 'month':22}[mode]))
+        start = instant(cutoff(now, days={'week':5, 'month':22}[mode]))
+        if mode == 'week':
+            start = min(start, week_start)
         # Mailchimp describes "since" as strictly after. Include midnight.
         params['since_send_time'] = (start - dt.timedelta(seconds=1)).isoformat()
     result = {}
@@ -622,8 +649,35 @@ def worklist(mode, selected, pending, labels):
             if sent < start:
                 continue
         result[cid] = c
+    if mode == 'week':
+        # Cover missed seven-day checkpoints without an implicit history import.
+        lower = week_start
+        watermark = instant(setting('week_started'))
+        if watermark and watermark <= now:
+            lower = max(lower, watermark)
+        for cid, sent in recent.items():
+            deadline = sent+dt.timedelta(hours=168)
+            captured = captures.get(cid)
+            if lower <= deadline <= now and (not captured or captured < deadline or cid in pending):
+                result.setdefault(cid, lookup(cid))
+
+    # A new historical import must not bury recent checkpoints.
+    def priority(campaign):
+        cid = campaign['id']
+        sent = instant(campaign.get('send_time'))
+        captured = captures.get(cid)
+        if cid not in known and cid not in pending and sent and week_start <= sent <= now:
+            return 0
+        if cid in captures and cid not in pending and sent:
+            for hours in (24, 168):
+                deadline = sent+dt.timedelta(hours=hours)
+                if deadline <= now and (not captured or captured < deadline):
+                    return 1
+        return 2 if cid in pending else 3
+
     minimum = dt.datetime.min.replace(tzinfo=dt.timezone.utc)
-    return sorted(result.values(), key=lambda c: instant(c.get('send_time')) or minimum, reverse=True)
+    ordered = sorted(result.values(), key=lambda c: instant(c.get('send_time')) or minimum, reverse=True)
+    return sorted(ordered, key=priority)
 
 
 def coverage(item):
@@ -672,9 +726,10 @@ def sync(selected=None, reserved=False, mode='week'):
         STOP.clear()
     MEMBER_CACHE = {}
     SYNC_START = time.monotonic()
+    started_at = dt.datetime.now(SGT)
     STATE.update(running=True, message='Checking local database…', mode=mode, total=0, completed=0,
                  failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={}, campaign_sent={},
-                 saved_campaigns=[], finished_at=None, database=None, requests=0, retries=0, endpoints={}, check_seconds=0, save_seconds=0, elapsed=0)
+                 saved_campaigns=[], first_saved_seconds=None, finished_at=None, database=None, requests=0, retries=0, endpoints={}, check_seconds=0, save_seconds=0, elapsed=0)
     checked = False
     connections = ExitStack()
     try:
@@ -693,7 +748,7 @@ def sync(selected=None, reserved=False, mode='week'):
         account = verify_account()
         save_setting('account',account)
         pending = set(setting('retry_ids',[])) | set(partials)
-        campaigns = worklist(mode, selected, pending, labels)
+        campaigns = worklist(mode, selected, pending, labels, started_at)
         pending.update(c['id'] for c in campaigns)
         save_setting('retry_ids',sorted(pending))
         STATE.update(total=len(campaigns), campaign_sent={c['id']:c.get('send_time') for c in campaigns},
@@ -737,6 +792,8 @@ def sync(selected=None, reserved=False, mode='week'):
                     if item['warnings']:
                         STATE['partials'].append(label + ': ' + ' | '.join(item['warnings']))
                     else:
+                        if not STATE['saved_campaigns']:
+                            STATE['first_saved_seconds'] = round(time.monotonic()-SYNC_START, 2)
                         STATE['saved_campaigns'].append(cid)
                 except Stopped:
                     continue
@@ -755,6 +812,8 @@ def sync(selected=None, reserved=False, mode='week'):
         else:
             if campaigns or mode in ('week','month','all'):
                 save_setting('last_success',now_iso())
+                if mode == 'week' and not selected:
+                    save_setting('week_started', started_at.isoformat())
             STATE['message'] = f"Sync complete: {STATE['completed']} campaigns saved. Older history retained."
     except Stopped:
         STATE['message'] = 'Stopped. Saved campaigns retained. Use Retry Failed / Partial to resume listed work.'
@@ -1102,7 +1161,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/api/data':
                 with connect() as db:
                     revisions = dict(db.execute('SELECT id,revision FROM campaign_index ORDER BY sent DESC,id'))
-                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'state': sync_status(), 'excluded_domains': setting('excluded_domains', []), 'preferences': setting('preferences', {}), 'audiences': setting('audiences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
+                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'retry_ids': setting('retry_ids', []), 'state': sync_status(), 'excluded_domains': setting('excluded_domains', []), 'preferences': setting('preferences', {}), 'audiences': setting('audiences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
             if self.path == '/api/status':
                 return self.reply({'state': sync_status(), 'connected': bool(KEY)})
             if self.path.startswith('/api/cards?'):
@@ -1209,7 +1268,7 @@ class Handler(BaseHTTPRequestHandler):
                     LOCK.release()
                     raise ValueError('Enter your API key first')
                 STOP.clear()
-                STATE.update(running=True, message='Starting sync…', total=0, completed=0, failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={}, campaign_sent={}, saved_campaigns=[])
+                STATE.update(running=True, message='Starting sync…', total=0, completed=0, failed=0, partial=0, active=[], failures=[], partials=[], campaign_labels={}, campaign_sent={}, saved_campaigns=[], first_saved_seconds=None, finished_at=None)
                 try:
                     threading.Thread(target=sync, args=(data.get('id'), True, mode), daemon=True).start()
                 except Exception:

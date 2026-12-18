@@ -1,4 +1,4 @@
-# Campaign Insights 1.20 (v1.2.0)
+# Campaign Insights 1.21 (v1.2.1)
 
 Internal application for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
@@ -19,7 +19,7 @@ Internal application for Windows. This local application reads Mailchimp Marketi
 
 The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate pre-upgrade backup. Keep newer history separately.
 
-## Outreach settings in 1.20
+## Outreach settings in 1.21
 
 Open Settings → Domain exclusions → Import CSV. Use a UTF-8 file up to 1 MB with a column named domain or one domain per line. Enter domains without URLs or email addresses. Import merges entries. Review and save to apply. Remove a line and save to unblock it. Keep this file private.
 
@@ -29,15 +29,15 @@ Homepage labels are estimates from URL paths, including root, home and common in
 
 Customize the subject and body in Email templates. The first matching campaign template wins, falling back to the first template. Set Outlook as the Windows default for MAILTO. Contact opens a prefilled new draft. Missing placeholders or long messages prompt for editing first. Verify the recipient and permission, send from Outlook, then mark Contacted manually.
 
-## Marketing and Operations in 1.20
+## Marketing and Operations in 1.21
 
-Calendar opens beside recent campaigns on desktop. Choose 24 hours or 7 days above the list to set the follow-up window. Window closed means the time has elapsed. Refresh to confirm activity coverage. Expand Custom dates & measures for date ranges. Settings lets you assign separate Mailchimp lists to Internal and External. Verify suggested matches before use. Sync still downloads all lists. Insights contains campaign graphs and longer-term reports.
+Calendar opens beside recent campaigns on desktop. Choose 24 hours or 7 days above the list to set the follow-up window. Complete means a successful report started collecting activity at or after the window closed. Older snapshots show a saved time only or a prompt to check coverage. Refresh due means the window has ended and the activity pull started too early. Retry any incomplete refresh even when the earlier snapshot is still visible. Expand Custom dates & measures for date ranges. Settings lets you assign separate Mailchimp lists to Internal and External. Verify suggested matches before use. Sync still downloads all lists. Insights contains campaign graphs and longer-term reports.
 
 Select a campaign dot or Follow up. Choose the first 24 hours or seven days after the actual send. Windows include weekends and exclude events at the end timestamp. Refresh the campaign after the window closes. Rankings use saved clicks, then distinct URLs, latest click and email. They ignore calendar click-date filters. Automated clicks are possible.
 
 Top X applies before filtering statuses. Export pending CSV includes only pending contacts within that top X. Check subscription permissions before outreach. Contacted and Dismissed persist per campaign and email across both windows on this computer. Other PCs do not share these changes. Local data deletion removes them. Keep exported files private.
 
-## Review and sync in 1.20
+## Review and sync in 1.21
 
 The first launch builds a local cache of campaign totals. Subsequent launches reuse it. Open Sync → Database & speed to see the time from browser navigation to the first paint of the full campaign list, including local reads. This excludes Python startup and Mailchimp sync. Recipient activity loads on demand for rankings, click dates and analysis.
 
@@ -80,9 +80,14 @@ These are initial review thresholds. No records are modified. Verify source repo
 
 ## Sync controls
 
+Sync runs on request. Week checks known sends whose seven-day window ended since the previous successful Week run began, looking back at most seven days of deadlines. On the first run it uses that same seven-day deadline limit. This can refresh a locally indexed campaign up to 14 days old when coverage is missing, early or pending. To discover previously unseen older campaigns or fill longer offline gaps, choose Month or All. Use Retry for outstanding IDs outside the window.
+
+New sends from the last 168 hours download first, followed by recent 24-hour and seven-day checkpoints that need refreshing, in-scope retries, then remaining sends. Each group starts newest first. Parallel requests can finish in a different order. All campaigns in the chosen scope still refresh. The timer measures elapsed time from sync start to the first complete campaign saved. Open **View report** or a **View** button under Saved while other campaigns continue syncing. Check the audience on the opened report before acting.
+
+
 | Control | What it retrieves |
 | --- | --- |
-| Sync 1 Week | Campaigns sent since the start of the fifth most recent business day |
+| Sync 1 Week | Sends since the earlier of the fifth business day at midnight or 168 hours ago, plus bounded catch-up for known sends |
 | Sync 1 Month | Same calculation using 22 business days |
 | Sync All | All sent campaigns, including previously stored ones. Requires confirmation and may take hours |
 | Retry Failed / Partial | Only IDs awaiting completion, including interrupted work and stored partial campaigns |
