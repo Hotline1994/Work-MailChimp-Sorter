@@ -140,7 +140,19 @@ body.insights #calendarPanel{margin-bottom:12px}body.insights .calendar-layout{d
 #desk:has(#campaignList.noData) #campaignList{align-self:stretch}
 #desk:has(#campaignList.noData) #empty{padding-top:clamp(50px,12vh,142px)}
 @media(max-width:760px){#workspaceTitle{font-size:16px}#syncMenu #status{max-width:32%}#desk:has(#campaignList.noData) #campaignList{order:-1;min-height:0}#desk:has(#campaignList.noData) #empty{padding:16px 0}}
-</style><header><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#146750"/><path d="M8 22v-6m8 6V8m8 14V12" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>Campaign Insights</strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Calendar</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Insights</button><button id="navTemplates"><span class="nav-icon">▤</span>Templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Settings</button></nav><span>1.21 · SGT</span></header><main>
+.lineCard,.trendAction{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.lineCard h3,.trendAction h3{margin:0;font-size:16px}
+.lineCard svg{display:block;width:100%;min-width:0;font-size:12px;fill:#526570}
+.lineCard g{cursor:pointer}.lineCard g[aria-pressed=true] circle:last-child,.lineCard g:hover circle:last-child{fill:currentColor;stroke:white}
+.trendAction{background:#f2f8f5;border-left:4px solid var(--blue)}
+.trendAction p{margin:7px 0}.trendAction button,#rateDetails button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#rateDetails{padding:14px 0}#rateDetails .row{margin-top:10px}
+#sendTrends{border-bottom:1px solid var(--line);padding-bottom:12px;margin:12px 0 22px}
+#activityPanel{margin-top:20px}#activityBody{margin-top:14px}
+#linkBars .linkbar{display:flex;align-items:center;gap:12px;width:100%;justify-content:space-between}
+#linkBars .linklabel{flex:1;text-align:left}
+.linkDots{width:28%;height:20px;min-width:0}
+</style><header><strong><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#146750"/><path d="M8 22v-6m8 6V8m8 14V12" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>Campaign Insights</strong><nav class="workspace-nav" aria-label="Workspace"><div class="nav-label">Workspace</div><button id="navCampaigns" aria-current="page"><span class="nav-icon">▦</span>Calendar</button><button id="navAnalytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:20px;min-width:0;height:20px" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg></span>Insights</button><button id="navTemplates"><span class="nav-icon">▤</span>Templates</button><div class="nav-label">Manage</div><button id="navConnection"><span class="nav-icon">⚙</span>Settings</button></nav><span>1.22 · SGT</span></header><main>
 <details id="syncMenu"><summary aria-label="Sync options"><span id="status" role="status"></span><span id="workspaceTitle">Campaign calendar</span></summary><section id="syncBar"><strong>Sync · all audiences</strong><button id="templates" hidden>Email templates</button><div class="row" id="controls">
 <button id="sync" data-mode="week">Sync week · 7-day coverage</button>
 <button data-mode="month">Sync month · 22 weekdays</button>
@@ -155,6 +167,7 @@ body.insights #calendarPanel{margin-bottom:12px}body.insights .calendar-layout{d
 <div role="status" id="activityStatus"></div><div class="metrics" id="overview"></div>
 <div id="desk"><section id="globalFilters"></section><section id="recentPreview" hidden></section><section id="campaignList"><div class="section-head"><div><h2>Campaigns <span class="count" id="campaignCount"></span></h2></div><span id="orderBadge" hidden></span><div id="windows" role="group" aria-label="Follow-up window"><button data-hours="24" aria-pressed="true">24 hours</button><button data-hours="168" aria-pressed="false">7 days</button></div></div><div class="row filters"><label><select aria-label="Audience" id="audience"></select></label><label>Reporting week<select id="reportWeek"><option value="">All weeks</option></select></label><label><input type="search" aria-label="Search campaigns" id="search" placeholder="Search campaigns…"></label><label><select aria-label="Sort by" id="sort"><option value="sent" selected>Newest sent first</option><option value="clicks">Most clicks</option></select></label></div><div class="scroll"><table><thead><tr><th>Campaign</th><th>Sent · SGT</th><th>Delivered</th><th>Total clicks</th><th>Follow-up</th></tr></thead><tbody id="campaigns"></tbody></table></div><div id="empty"></div><div class="row pager"><button id="prevPage" class="secondary">← Previous</button><span id="pageLabel"></span><button id="nextPage" class="secondary">Next →</button><label>Per page<select id="pageSize"><option>10</option><option>25</option><option>50</option></select></label></div></section>
 </div><section id="detail" hidden></section><section id="weeklyPanel"><div class="section-head"><h2>Insights</h2><label>Campaign graphs<select id="chartCampaign"></select></label></div>
+<div id="sendTrends"></div>
 <div class="section-head"><div><h2>Six-month review</h2><p>Uses only the audience filter. Includes weekends and recent activity on older sends. Uses a local snapshot. You can sync while the review runs.</p></div><button id="review">Run review</button></div>
 <p id="reviewStatus" role="status"></p>
 <div id="analysisResults" hidden>
@@ -169,9 +182,10 @@ body.insights #calendarPanel{margin-bottom:12px}body.insights .calendar-layout{d
 <div class="section-head"><h2>Campaign type performance</h2><label>Compare<select id="typePeriod"><option value="all">All selected sends</option><option value="month">By send month · SGT</option></select></label></div>
 <p>Lifetime unique opens and clickers per delivered email, grouped by send date and title or subject. Uses the audience, search, type and date filters above, even in click-date mode. Campaigns missing delivery or engagement totals are omitted. Click-to-open divides unique clickers by unique opens. Missing unsubscribe totals show as a dash.</p>
 <div class="scroll"><table><thead><tr><th>Type</th><th>Campaigns</th><th>Delivered</th><th>Open rate</th><th>Click rate</th><th>Click-to-open</th><th>Unsubscribe rate</th></tr></thead><tbody id="performance"></tbody></table></div>
-<div id="trendCharts"></div><div class="eyebrow">Patterns over time</div><h2>Weekly engagement</h2><p class="muted">Weekday clicks by actual Singapore time across all send dates. The date range limits activity and can show a partial week. Weekend clicks are excluded. Older campaigns outside the sync window may have newer clicks that have not been retrieved. Rankings include excluded contacts and are not permission to contact or evidence of investment suitability.</p>
+<details id="activityPanel"><summary>Click timing and weekly recipients</summary>
+<div id="activityBody" hidden><div id="trendCharts"></div><div class="eyebrow">Patterns over time</div><h2>Weekly engagement</h2><p class="muted">Weekday clicks by actual Singapore time across all send dates. The date range limits activity and can show a partial week. Weekend clicks are excluded. Older campaigns outside the sync window may have newer clicks that have not been retrieved. Rankings include excluded contacts and are not permission to contact or evidence of investment suitability.</p>
 <div class="row"><label>Click week<select id="clickWeek"></select></label><button class="secondary" id="weeklyCSV">Export weekly CSV</button><span id="weeklyCount"></span></div>
-<div class="scroll"><table><thead><tr><th>Recipient</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Clicks</th><th>Campaigns</th><th>Links</th><th>Days</th><th>Latest · SGT</th></tr></thead><tbody id="weeklyPeople"></tbody></table></div><h3>Activity by campaign</h3><div class="scroll"><table><thead><tr><th>Monday–Friday</th><th>Campaign</th><th>Recorded opens</th><th>Recorded clicks</th></tr></thead><tbody id="weeks"></tbody></table></div></section><p class="muted footnote">Mailchimp tracking may include automated opens and clicks. Rankings are engagement signals, not proof of human interest.</p>
+<div class="scroll"><table><thead><tr><th>Recipient</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Clicks</th><th>Campaigns</th><th>Links</th><th>Days</th><th>Latest · SGT</th></tr></thead><tbody id="weeklyPeople"></tbody></table></div><h3>Activity by campaign</h3><div class="scroll"><table><thead><tr><th>Monday–Friday</th><th>Campaign</th><th>Recorded opens</th><th>Recorded clicks</th></tr></thead><tbody id="weeks"></tbody></table></div></div></details></section><p class="muted footnote">Mailchimp tracking may include automated opens and clicks. Rankings are engagement signals, not proof of human interest.</p>
 </main>
 <dialog id="domains" aria-labelledby="domainHeading">
 <h2 id="domainHeading">Exclude domains from outreach</h2>
@@ -306,9 +320,118 @@ function reportingDateExact(sent){
  return Number.isFinite(ms)?new Date(ms+28800000).toISOString().slice(0,16).replace('T',' '):'Undated'
 }
 function analyticsModel(cs){const cohorts={},heat=Array.from({length:6},()=>Array(5).fill(0)),events=Array.from({length:6},()=>Array.from({length:5},()=>new Map()));for(const c of cs){if(c.sent&&Number.isFinite(Date.parse(c.sent))){const w=week(c.sent);cohorts[w]??={delivered:0,opens:0,clickers:0,campaigns:[]};const x=cohorts[w];x.delivered+=delivered(c);x.opens+=c.report.opens?.unique_opens||0;x.clickers+=c.report.clicks?.unique_subscriber_clicks||0;x.campaigns.push(c.title)}for(const p of c.people)for(const e of p.events){if(e.action!=='click'||weekday(e.timestamp)<0)continue;const d=new Date(Date.parse(e.timestamp)+8*3600000),day=d.getUTCDay(),column=day===0||day===6?4:day-1,band=Math.floor(d.getUTCHours()/4);heat[band][column]++;const key=c.id;events[band][column].set(key,(events[band][column].get(key)||0)+1)}}return{cohorts,heat,events}}
-function analytics(cs){const {cohorts,heat,events}=analyticsModel(cs),weeks=Object.keys(cohorts).sort().reverse(),max=Math.max(1,...heat.flat());$('trendCharts').innerHTML=`<div class="eyebrow">Audience patterns</div><h2>Performance over time</h2><p class="muted">Charts follow the selected audience and campaign search. Rates group campaigns by send week and use their current lifetime totals, weighted by delivered emails. They are not activity occurring only within that week.</p><div class="chart-grid"><div class="chart-card"><h3>Weekly campaign rates</h3><p class="muted">Blue: open rate · Green: click rate<br>Latest send week first. Select a week for its campaign names and counts.</p><div id="rateRows"></div><p id="rateDetails" role="status"></p></div><div class="chart-card"><h3>When clicks happen · SGT</h3><p class="muted">Weekday clicks in the filtered campaigns.</p><div class="scroll"><table class="heatmap"><thead><tr><th>SGT</th>${['Mon','Tue','Wed','Thu','Fri'].map(d=>`<th>${d}</th>`).join('')}</tr></thead><tbody>${heat.map((row,i)=>`<tr><th>${String(i*4).padStart(2,'0')}:00–${String(i*4+3).padStart(2,'0')}:59</th>${row.map((v,j)=>`<td><button data-band="${i}" data-day="${j}" style="background:rgba(57,139,121,${.06+.55*v/max})" aria-label="${['Monday','Tuesday','Wednesday','Thursday','Friday'][j]}, ${i*4} to ${i*4+4} hours: ${v} clicks">${v}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div><p id="heatDetails" role="status">Select a cell to see campaign contributions.</p></div></div>`;
- $('rateRows').innerHTML=weeks.map((w,i)=>{const x=cohorts[w],op=x.delivered?100*x.opens/x.delivered:null,cl=x.delivered?100*x.clickers/x.delivered:null;return `<button class="trend-row secondary" style="width:100%;text-align:left" data-week="${i}" title="${esc(w+' | '+x.campaigns.join(', ')+' | '+x.delivered+' delivered, '+x.opens+' unique opens, '+x.clickers+' unique clickers across sends')}"><span>${w.slice(0,10)}</span><span><span class="trend-track" style="display:block"><span style="width:${Math.min(100,op||0)}%"></span></span><span class="trend-track" style="display:block"><span class="click-rate" style="width:${Math.min(100,cl||0)}%"></span></span></span><span>${op===null?'N/A':op.toFixed(1)+'%'}<br>${cl===null?'N/A':cl.toFixed(1)+'%'}</span></button>`}).join('')||'<p>No campaigns with send dates.</p>';
- $('rateRows').querySelectorAll('button').forEach(b=>b.onclick=()=>{const w=weeks[+b.dataset.week],x=cohorts[w];$('rateDetails').textContent=`${w}: ${x.campaigns.join('; ')}. ${x.delivered} delivered, ${x.opens} unique opens and ${x.clickers} unique clickers across sends. Bar display capped at 100%; exact values shown.`});
+// Trends use list-card totals only. Calendar reporting assigns weekend sends to Friday.
+const pct=n=>n.toFixed(2)+'%';
+const points=n=>(n>0?'+':'')+n.toFixed(2)+' pp';
+function ratesFor(sends){
+ let n=0,o=0,k=0;
+ for(const c of sends){
+  n+=delivered(c);o+=c.report.opens.unique_opens;k+=c.report.clicks.unique_subscriber_clicks;
+ }
+ return n?{n,o,k,open:100*o/n,click:100*k/n}:null;
+}
+function lineGraph(series,key,title,color){
+ const values=series.filter(row=>row.rates);
+ if(!values.length)return '';
+ const peak=Math.max(...values.map(row=>row.rates[key]));
+ const step=Math.max(.1,Math.ceil(peak*10/4)/10);
+ const x=i=>58+i*490/Math.max(1,series.length-1);
+ const y=v=>162-v*35/step;
+ const grid=Array.from({length:5},(_,i)=>`<path d="M58 ${162-i*35}h490" stroke="#dde6e6"/><text x="49" y="${166-i*35}" text-anchor="end">${+(step*i).toFixed(1)}%</text>`).join('');
+ let path='',marks='',labels='',join=false;
+ series.forEach(({start,rates},i)=>{
+  if(i%3===0||i===series.length-1)labels+=`<text x="${x(i)}" y="188" text-anchor="middle">${start.slice(5)}</text>`;
+  if(!rates){join=false;return}
+  const v=rates[key];
+  path+=(join?'L':'M')+x(i)+' '+y(v)+' ';join=true;
+  const desc=start+' · '+title+' '+pct(v)+' · '+rates.n+' delivered';
+  marks+=`<g tabindex="0" role="button" aria-label="${esc(desc)}" data-point="${i}"><title>${esc(desc)}</title><circle cx="${x(i)}" cy="${y(v)}" r="11" fill="transparent"/><circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="white" stroke="${color}" stroke-width="2.5"/></g>`;
+ });
+ return `<div class="lineCard"><h3>${title}</h3><svg viewBox="0 0 584 202" role="group" aria-label="${title} by send week">${grid}<path d="${path}" fill="none" stroke="${color}" stroke-width="2.8" stroke-linejoin="round"/>${marks}${labels}</svg></div>`;
+}
+function showTrends(cs){
+ const target=$('sendTrends');
+ const valid=[],incomplete=[];
+ const retries=new Set(data.retry_ids||[]);
+ for(const c of cs){
+  const n=delivered(c),o=c.report.opens?.unique_opens,k=c.report.clicks?.unique_subscriber_clicks;
+  if(c.partial||c.warnings?.length||retries.has(c.id)||!Number.isFinite(n)||n<=0||
+     ![o,k].every(v=>Number.isFinite(v)&&v>=0&&v<=n)||!Number.isFinite(Date.parse(c.sent)))incomplete.push(c);
+  else valid.push(c);
+ }
+ const groups=new Map();
+ for(const c of valid){
+  const start=week(c.sent).slice(0,10);
+  if(!groups.has(start))groups.set(start,[]);
+  groups.get(start).push(c);
+ }
+ const latest=cs.reduce((last,c)=>{
+  const start=week(c.sent).slice(0,10);
+  return start!=='—'&&start>last?start:last;
+ },'');
+ const series=latest?Array.from({length:12},(_,i)=>{
+  const start=dateShift(latest,7*(i-11)),sends=groups.get(start)||[];
+  return {start,sends,rates:ratesFor(sends)};
+ }):[];
+ const actions=[];
+ const current=week(new Date().toISOString()).slice(0,10);
+ const closed=series.filter(x=>x.start<current&&(!rangeStart||x.start>=rangeStart)&&(!rangeEnd||dateShift(x.start,4)<=rangeEnd));
+ const prior=closed.at(-3),a=closed.at(-2),b=closed.at(-1);
+ const completePair=a?.rates&&b?.rates&&!incomplete.some(c=>[a.start,b.start].includes(week(c.sent).slice(0,10)));
+ if(completePair){
+  const dc=b.rates.click-a.rates.click,op=b.rates.open-a.rates.open;
+  const repeated=prior?.rates&&!incomplete.some(c=>week(c.sent).slice(0,10)===prior.start)
+    &&Math.min(prior.sends.length,a.sends.length,b.sends.length)>=2
+    &&Math.abs(dc)>=.005&&Math.abs(a.rates.click-prior.rates.click)>=.005
+    &&Math.sign(dc)===Math.sign(a.rates.click-prior.rates.click);
+  const thin=Math.min(a.sends.length,b.sends.length)<2;
+  const title=thin?'Small sample · compare the sends':Math.abs(dc)<.005?'Click rate held steady':dc>0?'Click rate rose':op>=0?'Opens held up while clicks fell':'Opens and clicks fell';
+  const note=thin?'Check campaign mix before changing strategy.':Math.abs(dc)<.005?'Compare campaign types for differences hidden by the total.':dc>0?'Review the leading send and test its call to action again.':op>=0?'Check the offer and link placement in the lowest-click send.':'Check delivery and compare subject lines with the prior week.';
+  const rate=c=>c.report.clicks.unique_subscriber_clicks/delivered(c);
+  const focus=[...b.sends].sort((x,y)=>dc>0?rate(y)-rate(x):rate(x)-rate(y))[0];
+  actions.push(`<h3>${title}</h3>
+   ${repeated?`<p>Three-week pattern from ${prior.start} · ${pct(prior.rates.click)} → ${pct(a.rates.click)} → ${pct(b.rates.click)}</p>`:''}<p>Weeks of ${a.start} → ${b.start} · ${a.sends.length} → ${b.sends.length} sends · ${a.rates.n.toLocaleString()} → ${b.rates.n.toLocaleString()} delivered</p>
+   <p><b>Clicks ${pct(a.rates.click)} → ${pct(b.rates.click)} (${points(dc)})</b> · Opens ${pct(a.rates.open)} → ${pct(b.rates.open)} (${points(op)})</p>
+   <p>${note}</p><button data-inspect="${esc(focus.id)}">Inspect ${esc(focus.title)} · ${pct(rate(focus)*100)} click rate</button>`);
+ }else actions.push('<h3>Comparison pending</h3><p>Use two consecutive closed send weeks with complete totals. Widen the date filter or refresh missing reports.</p>');
+ if(completePair&&!$('campaignType').value){
+  const shifts=[];
+  for(const type of campaignTypes){
+   const earlier=a.sends.filter(c=>campaignType(c)===type);
+   const later=b.sends.filter(c=>campaignType(c)===type);
+   if(Math.min(earlier.length,later.length)<2)continue;
+   const before=ratesFor(earlier).click,after=ratesFor(later).click;
+   if(Math.abs(after-before)>=.005)shifts.push({type,before,after});
+  }
+  const change=shifts.sort((x,y)=>Math.abs(y.after-y.before)-Math.abs(x.after-x.before))[0];
+  if(change)actions.push(`<p>Largest click-rate change among types with at least two sends each week · ${esc(change.type)} · ${pct(change.before)} → ${pct(change.after)} <button class="secondary" data-focus-type="${esc(change.type)}">Compare this type</button></p>`);
+ }
+ if(incomplete.length)actions.push(`<p>${incomplete.length} reports omitted for missing, inconsistent or incomplete data. <button class="secondary" data-inspect="${esc(incomplete[0].id)}">Review newest omission</button></p>`);
+ target.innerHTML=`<div class="trendAction">${actions.join('')}</div>
+ ${series.some(x=>x.rates)?`<div class="chart-grid">${lineGraph(series,'click','Unique click rate','#096949')}${lineGraph(series,'open','Unique open rate','#3267bb')}</div>
+ <small>Send dates · 12 weeks ending with the latest selected send week. Dates show month-day in Singapore. Gaps indicate no usable sends. Lifetime unique counts divided by deliveries, summed across sends. Newer campaigns have less observation time. Changes are percentage points (pp). Select a point to inspect its sends.</small>
+ <div id="rateDetails" aria-live="polite"></div>`:'<p>No usable campaign totals in this selection.</p>'}`;
+ function selectPoint(i){
+  const row=series[i];if(!row?.rates)return;
+  for(const el of target.querySelectorAll('[data-point]'))el.setAttribute('aria-pressed',String(+el.dataset.point===i));
+  const r=row.rates;
+  $('rateDetails').innerHTML=`<strong>Week of ${row.start}</strong> · ${r.n.toLocaleString()} delivered · ${r.k} unique clicks (${pct(r.click)}) · ${r.o} unique opens (${pct(r.open)})<div class="row">${row.sends.map(c=>`<button class="secondary" data-inspect="${esc(c.id)}">${esc(c.title)}</button>`).join('')}</div>`;
+ }
+ target.onclick=e=>{
+  const point=e.target.closest('[data-point]'),btn=e.target.closest('[data-inspect]');
+  if(e.target.dataset.focusType){
+   $('campaignType').value=e.target.dataset.focusType;campaignPage=0;render();return;
+  }
+  if(point)selectPoint(+point.dataset.point);
+  if(btn)openReport(btn.dataset.inspect,true);
+ };
+ target.onkeydown=e=>{if(e.target.hasAttribute('data-point')&&['Enter',' '].includes(e.key)){e.preventDefault();selectPoint(+e.target.dataset.point)}};
+ if(series.some(x=>x.rates))selectPoint(series.findLastIndex(x=>x.rates));
+}
+
+function analytics(cs){
+ const {heat,events}=analyticsModel(cs),max=Math.max(1,...heat.flat());
+ $('trendCharts').innerHTML=`<div class="chart-card"><h3>When clicks happen · SGT</h3><p class="muted">Weekday clicks in the filtered campaigns.</p><div class="scroll"><table class="heatmap"><thead><tr><th>SGT</th>${['Mon','Tue','Wed','Thu','Fri'].map(d=>`<th>${d}</th>`).join('')}</tr></thead><tbody>${heat.map((row,i)=>`<tr><th>${String(i*4).padStart(2,'0')}:00–${String(i*4+3).padStart(2,'0')}:59</th>${row.map((v,j)=>`<td><button data-band="${i}" data-day="${j}" style="background:rgba(57,139,121,${.06+.55*v/max})" aria-label="${['Monday','Tuesday','Wednesday','Thursday','Friday'][j]}, ${i*4} to ${i*4+4} hours: ${v} clicks">${v}</button></td>`).join('')}</tr>`).join('')}</tbody></table></div><p id="heatDetails" role="status">Select a cell to see campaign contributions.</p></div>`;
  $('trendCharts').querySelectorAll('[data-band]').forEach(b=>b.onclick=()=>{const contributions=events[+b.dataset.band][+b.dataset.day];$('heatDetails').textContent=contributions.size?[...contributions].map(([id,n])=>`${cs.find(c=>c.id===id).title}: ${n} clicks`).join('; '):'No recorded clicks in this time band.'});
 }
 function contactActivity(){const c=selectedCampaign(),clicks=recipient.events.filter(e=>e.action==='click'),links=new Map();for(const e of clicks)links.set(e.url,(links.get(e.url)||0)+1);$('contactActivity').innerHTML=`<strong>${esc(recipient.email)}</strong><p>${recipient.clicks} campaign clicks · ${recipient.links} distinct links</p><p>Latest click: ${esc(date(recipient.latest))}</p><h3>Clicked links</h3>${[...links].map(([url,n])=>`<p>${esc(url)} <strong>× ${n}</strong></p>`).join('')||'<p>No recorded clicks.</p>'}<small>Campaign: ${esc(c.title)}</small>`}
@@ -367,7 +490,7 @@ async function refresh(){
  if(selected){
   const id=selected;
   const [[latest],saved]=await Promise.all([api('batch?id='+encodeURIComponent(id)),api('outreach',{id})]);
-  if(selected===id){fullCampaign=latest;outreach=saved}
+  if(selected===id){fullCampaign=latest;outreach=saved;if(latest)reportRevisions.set(latest,meta.revisions[id])}
  }
  if(!prefsLoaded){prefsLoaded=true;const pref=data.preferences||{};for(const id of ['pageSize'])if(pref[id])$(id).value=pref[id];savedAudience=pref.audience||'';}updateStatus();const old=$('audience').value||savedAudience;const lists=new Map();
 for(const c of campaigns){
@@ -457,13 +580,18 @@ function render(){
  for(const b of $('windows').children)b.setAttribute('aria-pressed',String(+b.dataset.hours===followWindow));
  $('campaignList').classList.toggle('noData',!data.campaigns.length||!$('audience').value);
  $('combinedPanel').classList.toggle('noData',!data.campaigns.length||!$('audience').value);
- if(clickMode()||workspaceView==='analytics'||$('ranking').open){
+ const insights=workspaceView==='analytics';
+ const expanded=insights&&$('activityPanel').open;
+ $('activityBody').hidden=true;
+ if(clickMode()||expanded||(!insights&&$('ranking').open)){
   const pending=filteredCampaigns().filter(c=>!c.people&&(clickMode()||workspaceView==='analytics'||inRange(reportingDate(c.sent))));
   if(pending.length){
    $('activityStatus').textContent='Loading activity for selected audience…';
-   for(const id of ['weeklyPanel','combinedPanel','overview','campaignList'])$(id).hidden=true;
    loadActivity(pending,generation);
-   return;
+   if(clickMode()||!insights){
+    for(const id of ['weeklyPanel','combinedPanel','overview','campaignList'])$(id).hidden=true;
+    return;
+   }
   }
  }
  const cs=matchingCampaigns();
@@ -475,7 +603,13 @@ function render(){
  else {
   $('chartCampaign').innerHTML='<option value="">Select a campaign</option>'+cs.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('');
   $('chartCampaign').onchange=e=>{if(e.target.value)openReport(e.target.value,true)};
-  typeSummary();if(!clickMode())analytics(cs);weekly(filteredCampaigns())
+  typeSummary();
+  showTrends(clickMode()?filteredCampaigns().filter(c=>inRange(reportingDate(c.sent))):cs);
+  if(expanded&&filteredCampaigns().every(c=>c.people)){
+   if(!clickMode())analytics(cs);
+   weekly(filteredCampaigns());
+   $('activityBody').hidden=false;
+  }
  }
  $('empty').hidden=cs.length>0;
  if(!cs.length){
@@ -581,11 +715,38 @@ function templateIndex(c){
  const title=(c.title+' '+(c.subject||'')).toLowerCase();
  return Math.max(0,data.templates.findIndex(t=>t.match&&title.includes(t.match.toLowerCase())));
 }
+let draftSource=null, validatingOutreach=false;
+const reportRevisions=new WeakMap();
+function mayContact(c,p,statuses=outreach){
+ if(!c||!p||p.status!=='subscribed'||p.excluded||skipDomain(p.email)||
+    !/^([^\s,;<>@]+)@([^\s,;<>@]+)$/.test(p.email))return false;
+ return (statuses[p.email.trim().toLowerCase()]??'Pending')==='Pending'&&checkpointLabel(c)==='Complete';
+}
+async function verifyOutreach(c,people,action){
+ if(validatingOutreach||!people.length)return;
+ const source=fullCampaign,windowHours=followWindow;
+ const revision=reportRevisions.get(source)||data.revisions?.[c.id];
+ validatingOutreach=true;
+ try{
+  const [meta,statuses]=await Promise.all([api('data'),api('outreach',{id:c.id})]);
+  if(source!==fullCampaign||selected!==c.id||windowHours!==followWindow)return;
+  const domains=meta.excluded_domains||[];
+  const stale=!revision||meta.revisions[c.id]!==revision||meta.retry_ids?.includes(c.id)||
+    (meta.state.running&&Object.hasOwn(meta.state.campaign_sent||{},c.id)&&!meta.state.saved_campaigns?.includes(c.id));
+  if(stale||domains.length!==skippedDomains.size||domains.some(d=>!skippedDomains.has(d))||
+     !people.every(p=>mayContact(c,p,statuses))){
+   alert('Coverage, exclusions or follow-up status changed. Refresh and review this campaign before outreach.');
+   return;
+  }
+  action()
+ }catch(e){alert('Unable to verify current outreach eligibility. Refresh and retry.')}
+ finally{validatingOutreach=false}
+}
 function contact(c,p){
- if(p.excluded||skipDomain(p.email)||!/^([^\s,;<>@]+)@([^\s,;<>@]+)$/.test(p.email)){
+ if(!mayContact(c,p)){
   alert('This contact is unavailable for outreach.');return;
  }
- recipient=p;
+ recipient=p;draftSource=fullCampaign;
  $('to').value=p.email;
  $('draftTemplate').innerHTML=data.templates.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join('');
  $('draftTemplate').value=String(templateIndex(c));
@@ -596,17 +757,17 @@ function contact(c,p){
 }
 function launchDraft(){
  const subject=$('subject').value.replace(/[\r\n]/g,' '),body=$('body').value;
- if(!recipient||recipient.excluded||skipDomain(recipient.email)||recipient.email!==$('to').value)return false;
+ if(!draftSource||draftSource!==fullCampaign||selected!==draftSource.id||!mayContact(draftSource,recipient)||recipient.email!==$('to').value)return false;
  if(!subject.trim()||!body.trim()||/\[Recipient name\]|\[First name\]|\{\{[^}]+\}\}/.test(subject+' '+body))return false;
  const uri='mailto:'+encodeURIComponent(recipient.email).replace('%40','@')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body.replace(/\r?\n/g,'\r\n'));
  if(uri.length>2000)return false;
- location.href=uri;
+ verifyOutreach(draftSource,[recipient],()=>{location.href=uri});
  return true;
 }
 
-function linkBars(c){
+function linkPlot(c){
  const links=[...c.links].sort((a,b)=>(b[linkMetric]||0)-(a[linkMetric]||0)),max=Math.max(1,...links.map(l=>l[linkMetric]||0));
- $('linkBars').innerHTML=links.map((l,i)=>{let label=l.url;try{const u=new URL(l.url);label=u.hostname+u.pathname}catch{}return `<button class="linkbar" data-link="${i}" title="${esc(l.url)}"><span class="linklabel">${esc(linkKind(l.url))} · ${esc(label)}</span><span class="bartrack"><span style="width:${100*(l[linkMetric]||0)/max}%"></span></span><strong>${l[linkMetric]||0}</strong></button>`}).join('')||'<p class="muted">No tracked links in this campaign.</p>';
+ $('linkBars').innerHTML=links.map((l,i)=>{let label=l.url;try{const u=new URL(l.url);label=u.hostname+u.pathname}catch{}return `<button class="linkbar" data-link="${i}" title="${esc(l.url)}"><span class="linklabel">${esc(linkKind(l.url))} · ${esc(label)}</span><svg class="linkDots" aria-hidden="true"><line x1="4%" x2="96%" y1="10" y2="10" stroke="#ccd9d6"/><circle cx="${4+92*(l[linkMetric]||0)/max}%" cy="10" r="5" fill="#146750"/></svg><strong>${l[linkMetric]||0}</strong></button>`}).join('')||'<p class="muted">No tracked links in this campaign.</p>';
  $('linkBars').querySelectorAll('button').forEach(b=>b.onclick=()=>selectReportFilter({kind:'link',url:links[+b.dataset.link].url,label:links[+b.dataset.link].url}));
 }
 let followWindow=24, followLimit=10, followStatus='All', outreach={}, chartView=false;
@@ -620,10 +781,11 @@ function checkpointLabel(c){
  const queued=data.state?.running&&Object.hasOwn(data.state.campaign_sent||{},c.id);
  const committed=data.state?.running&&data.state.saved_campaigns?.includes(c.id);
  if(queued&&!committed)return 'Refresh pending';
- if(data.retry_ids?.includes(c.id)&&!committed)return 'Incomplete refresh - retry';
+ if(data.retry_ids?.includes(c.id))return 'Incomplete refresh - retry';
+ if(committed&&c.id!==selected&&!reportRevisions.has(c))return 'Updated · open saved report';
  if(!Number.isFinite(end))return 'Date unknown';
  if(Date.now()<end)return 'In progress - ends '+date(end)+' SGT';
- if(!Number.isFinite(saved)||saved<Date.parse(c.sent))return 'Check coverage - refresh';
+ if(!Number.isFinite(saved)||saved<Date.parse(c.sent)||saved>Date.now())return 'Check coverage - refresh';
  if(saved<end)return 'Refresh due';
  if(!Number.isFinite(capture))return 'Saved time only - refresh to verify';
  return capture>=end&&capture<=saved?'Complete':'Refresh due';
@@ -644,7 +806,7 @@ function renderFollowup(c){
  <button id="handoff">Export pending CSV</button></div>
  <p id="coverage"></p><p role="status" id="saveNote"></p>
  <div class="scroll"><table><thead><tr><th>Rank · Contact</th><th>Clicks</th><th>Distinct links</th><th>Latest · SGT</th><th>Follow-up</th><th>Outlook</th></tr></thead><tbody id="handoffRows"></tbody></table></div>
- <small>Contact opens a draft only. Mark Contacted after sending. Status is local across both windows. Check advisor role, permission and automated clicks before outreach. Homepage labels are estimated from URLs.</small>`;
+ <small>Contact and export require a complete window, confirmed subscription and pending status. Contact opens a draft only. Mark Contacted after sending. Status is local across both windows. Check advisor role, permission and automated clicks before outreach. Homepage labels are estimated from URLs.</small>`;
  $('back').onclick=()=>{selected=null;fullCampaign=null;showWorkspace('campaigns');render();$('campaignList').scrollIntoView()};
  $('campaignInsights').onclick=()=>{chartView=true;detail()};
  $('resync').onclick=()=>run(()=>api('sync',{id:c.id}));
@@ -678,13 +840,13 @@ function renderFollowup(c){
  function draw(){
   const top=ranked.slice(0,followLimit).map((r,i)=>({...r,rank:i+1,status:outreach[r.key]||'Pending'}));
   const visible=top.filter(r=>followStatus==='All'||r.status===followStatus);
-  const pending=top.filter(r=>r.status==='Pending');
+  const pending=top.filter(r=>mayContact(c,r.person));
   $('handoff').disabled=!pending.length;
   $('handoff').textContent='Export pending CSV ('+pending.length+')';
-  $('handoff').onclick=()=>downloadCSV('follow-up-'+followWindow+'h',[
+  $('handoff').onclick=()=>verifyOutreach(c,pending.map(r=>r.person),()=>downloadCSV('follow-up-'+followWindow+'h',[
     ['Campaign','Audience','Sent SGT','Window hours','Synced SGT','Coverage','Rank','Name','Email','Subscription','Clicks','Homepage','Deeper links','Other or unclear','Distinct links','Latest SGT','Follow-up'],
-    ...pending.map(r=>[c.title,c.audience,date(c.sent),followWindow,date(c.synced),$('coverage').textContent,r.rank,r.person.name,r.person.email,r.person.status||'Unknown',r.clicks,r.home,r.deep,r.clicks-r.home-r.deep,r.links.length,date(r.last),r.status])]);
-  $('handoffRows').innerHTML=visible.map((r,i)=>`<tr><td>${r.rank}. ${esc(r.person.name||r.person.email)}<small>${r.person.name?esc(r.person.email)+' · ':''}${esc(r.person.status||'Subscription unknown')}</small></td><td>${r.clicks}<small>${r.home} homepage · ${r.deep} deeper · ${r.clicks-r.home-r.deep} other</small></td><td><details><summary>${r.links.length}</summary>${r.links.map(url=>'<small>'+linkKind(url)+' · '+esc(url)+'</small>').join('')}</details></td><td>${esc(date(r.last))}</td><td><select aria-label="Follow-up for rank ${r.rank}" data-row="${i}">${['Pending','Contacted','Dismissed'].map(v=>`<option ${r.status===v?'selected':''}>${v}</option>`).join('')}</select></td><td><button data-contact="${i}" ${r.status==='Pending'?'':'disabled'}>Contact</button></td></tr>`).join('')||'<tr><td colspan="6">No matching contacts in this window.</td></tr>';
+    ...pending.map(r=>[c.title,c.audience,date(c.sent),followWindow,date(c.synced),$('coverage').textContent,r.rank,r.person.name,r.person.email,r.person.status||'Unknown',r.clicks,r.home,r.deep,r.clicks-r.home-r.deep,r.links.length,date(r.last),r.status])]));
+  $('handoffRows').innerHTML=visible.map((r,i)=>`<tr><td>${r.rank}. ${esc(r.person.name||r.person.email)}<small>${r.person.name?esc(r.person.email)+' · ':''}${esc(r.person.status||'Subscription unknown')}</small></td><td>${r.clicks}<small>${r.home} homepage · ${r.deep} deeper · ${r.clicks-r.home-r.deep} other</small></td><td><details><summary>${r.links.length}</summary>${r.links.map(url=>'<small>'+linkKind(url)+' · '+esc(url)+'</small>').join('')}</details></td><td>${esc(date(r.last))}</td><td><select aria-label="Follow-up for rank ${r.rank}" data-row="${i}">${['Pending','Contacted','Dismissed'].map(v=>`<option ${r.status===v?'selected':''}>${v}</option>`).join('')}</select></td><td><button data-contact="${i}" ${mayContact(c,r.person)?'':'disabled'}>Contact</button></td></tr>`).join('')||'<tr><td colspan="6">No matching contacts in this window.</td></tr>';
   $('handoffRows').onclick=e=>{
    const row=visible[e.target.dataset.contact];
    if(row&&row.status==='Pending')contact(c,row.person);
@@ -699,7 +861,7 @@ function renderFollowup(c){
     if(!note.isConnected)return;
     outreach[r.key]=value;note.textContent='Saved locally.';draw();
    }catch(err){field.value=r.status;note.textContent=err.message}
-   finally{controls.forEach(el=>{if(el.isConnected&&el.id!=='handoff')el.disabled=false});if(note.isConnected)$('handoff').disabled=!ranked.slice(0,followLimit).some(x=>!outreach[x.key]||outreach[x.key]==='Pending')}
+   finally{controls.forEach(el=>{if(el.isConnected&&el.id!=='handoff')el.disabled=false});if(note.isConnected)$('handoff').disabled=!ranked.slice(0,followLimit).some(x=>mayContact(c,x.person))}
   };
  }
  $('windowHours').onchange=e=>{followWindow=+e.target.value;rank()};
@@ -716,8 +878,8 @@ function detail(){
  $(chartView?'navAnalytics':'navCampaigns').setAttribute('aria-current','page');
  if(!chartView){renderFollowup(c);return}
  const previousTop=$('top')?.value||'10',previousEligible=$('eligible')?.checked??true,previousMode=$('topMode')?.value||'count';
- const r=c.report;$('detail').innerHTML=`<div class="section-head"><button id="back" class="secondary">← Follow-up</button><button id="resync" ${data.state?.running?'disabled':''}>Refresh this campaign</button></div><div class="eyebrow">${esc(c.audience)} · Campaign report</div><h1>${esc(c.title)}</h1><p>${esc(c.warnings?.join(' · '))}</p><p class="muted">Sent ${esc(date(c.sent))} · Updated ${esc(date(c.synced))}</p><div class="metrics">${[['Delivered',delivered(c)],['Unique opens',r.opens?.unique_opens||0],['Total clicks',r.clicks?.clicks_total||0],['Unique clickers',r.clicks?.unique_subscriber_clicks||0]].map(([k,v])=>`<div class="metric">${k}<b>${v.toLocaleString('en-SG')}</b></div>`).join('')}</div><h2>The engagement journey</h2><p class="muted">Select a flow to explore its recipients. Clicks without a recorded open remain visible.</p><div class="scroll" id="flowChart"></div><details><summary>Tracking coverage & reconciliation</summary><p id="flowNote"></p></details><div class="section-head"><div><h2>Which links resonated?</h2><p>Select a bar to see who clicked that link.</p></div><label>Measure<select id="linkMetric"><option value="total_clicks">Total clicks</option><option value="unique_clicks">Unique clickers</option></select></label></div><div id="linkBars"></div><div id="recipientSection"><h2>Top recipients</h2><button id="exportPeople" class="secondary">Export ranking CSV</button><small>Subscription status is a saved snapshot. Verify current permission before any contact.</small><p id="filterSummary" role="status"></p><button id="clearFilter" class="secondary">Clear graph filter</button><div class="row filters"><label hidden>Show top<input id="top" type="number" min="1" max="1000" value="${Number(previousTop)||10}"></label><label hidden>Ranking mode<select id="topMode"><option value="count">Top N recipients</option><option value="percent">Top N percent</option></select></label><label><span>Follow-up eligibility</span><span><input id="eligible" type="checkbox" ${previousEligible?'checked':''}> Exclude unsubscribes and bounces</span></label></div><p class="muted">Highest clicks first in the selected measure · Top X recipients · Ties sorted by email. Graph filters can include zero-click recipients.</p><div class="scroll"><table><thead><tr><th>Rank · Name / Email</th><th>Campaign clicks</th><th>Distinct links</th><th>Latest click · SGT</th><th></th></tr></thead><tbody id="people"></tbody></table></div></div>`;
- $('back').onclick=()=>{chartView=false;reportFilter=null;detail()};$('resync').onclick=()=>run(()=>api('sync',{id:c.id}));$('top').oninput=people;$('topMode').value=previousMode;$('topMode').onchange=people;$('eligible').onchange=people;$('clearFilter').onclick=()=>{reportFilter=null;people()};$('linkMetric').value=linkMetric;$('linkMetric').onchange=()=>{linkMetric=$('linkMetric').value;linkBars(c)};sankey(c);linkBars(c);people();if(clickMode())$('detail').querySelector('h1').insertAdjacentHTML('afterend','<p class="muted">Click counts and recipient rankings use the selected dates. Delivery and unique-open totals are lifetime figures. Flow coverage compares recorded events in this range with lifetime report totals.</p>');const recipients=$('recipientSection');$('detail').insertBefore(recipients,$('detail').querySelector('h2'));$('detail').querySelectorAll('h2')[1].classList.add('analytics-heading');
+ const r=c.report;$('detail').innerHTML=`<div class="section-head"><button id="back" class="secondary">← Follow-up</button><button id="resync" ${data.state?.running?'disabled':''}>Refresh this campaign</button></div><div class="eyebrow">${esc(c.audience)} · Campaign report</div><h1>${esc(c.title)}</h1><p>${esc(c.warnings?.join(' · '))}</p><p class="muted">Sent ${esc(date(c.sent))} · Updated ${esc(date(c.synced))}</p><div class="metrics">${[['Delivered',delivered(c)],['Unique opens',r.opens?.unique_opens||0],['Total clicks',r.clicks?.clicks_total||0],['Unique clickers',r.clicks?.unique_subscriber_clicks||0]].map(([k,v])=>`<div class="metric">${k}<b>${v.toLocaleString('en-SG')}</b></div>`).join('')}</div><h2>The engagement journey</h2><p class="muted">Select a flow to explore its recipients. Clicks without a recorded open remain visible.</p><div class="scroll" id="flowChart"></div><details><summary>Tracking coverage & reconciliation</summary><p id="flowNote"></p></details><div class="section-head"><div><h2>Which links resonated?</h2><p>Select a link to see its recipients. Dots show the selected count relative to the highest count.</p></div><label>Measure<select id="linkMetric"><option value="total_clicks">Total clicks</option><option value="unique_clicks">Unique clickers</option></select></label></div><div id="linkBars"></div><div id="recipientSection"><h2>Top recipients</h2><button id="exportPeople" class="secondary">Export ranking CSV</button><small>Subscription status is a saved snapshot. Verify current permission before any contact.</small><p id="filterSummary" role="status"></p><button id="clearFilter" class="secondary">Clear graph filter</button><div class="row filters"><label hidden>Show top<input id="top" type="number" min="1" max="1000" value="${Number(previousTop)||10}"></label><label hidden>Ranking mode<select id="topMode"><option value="count">Top N recipients</option><option value="percent">Top N percent</option></select></label><label><span>Follow-up eligibility</span><span><input id="eligible" type="checkbox" ${previousEligible?'checked':''}> Exclude unsubscribes and bounces</span></label></div><p class="muted">Highest clicks first in the selected measure · Top X recipients · Ties sorted by email. Graph filters can include zero-click recipients.</p><div class="scroll"><table><thead><tr><th>Rank · Name / Email</th><th>Campaign clicks</th><th>Distinct links</th><th>Latest click · SGT</th><th></th></tr></thead><tbody id="people"></tbody></table></div></div>`;
+ $('back').onclick=()=>{chartView=false;reportFilter=null;detail()};$('resync').onclick=()=>run(()=>api('sync',{id:c.id}));$('top').oninput=people;$('topMode').value=previousMode;$('topMode').onchange=people;$('eligible').onchange=people;$('clearFilter').onclick=()=>{reportFilter=null;people()};$('linkMetric').value=linkMetric;$('linkMetric').onchange=()=>{linkMetric=$('linkMetric').value;linkPlot(c)};sankey(c);linkPlot(c);people();if(clickMode())$('detail').querySelector('h1').insertAdjacentHTML('afterend','<p class="muted">Click counts and recipient rankings use the selected dates. Delivery and unique-open totals are lifetime figures. Flow coverage compares recorded events in this range with lifetime report totals.</p>');const recipients=$('recipientSection');$('detail').insertBefore(recipients,$('detail').querySelector('h2'));$('detail').querySelectorAll('h2')[1].classList.add('analytics-heading');
 }
 function matchesFilter(p,c){
  if(!reportFilter)return p.clicks>0;
@@ -727,8 +889,11 @@ function matchesFilter(p,c){
 }
 function people(){const c=selectedCampaign();const ps=c.people.filter(p=>!skipDomain(p.email)&&matchesFilter(p,c)&&(!$('eligible').checked||!p.excluded)).sort((a,b)=>b.clicks-a.clicks||a.email.localeCompare(b.email));const limit=Math.max(1,Math.min(1000,Number($('rankLimit').value)||10));ps.splice(limit);
  const urls=p=>[...new Set(p.events.filter(e=>e.action==='click'&&e.url).map(e=>e.url))];
- $('exportPeople').onclick=()=>downloadCSV('campaign-ranking',[['Campaign','Rank','Name','Email','Status','Clicks','Distinct links','Last click SGT','URLs'],...ps.map((p,i)=>[c.title,i+1,p.name,p.email,p.status||'Unknown',p.clicks,p.links,date(p.latest),urls(p).join(' ')])]);
- $('filterSummary').textContent=(reportFilter?'Filter: '+reportFilter.label:'Top engaged recipients')+' · Showing '+ps.length+' recipients'+($('eligible').checked?' (eligibility exclusions applied)':'');$('clearFilter').hidden=!reportFilter;$('people').innerHTML=ps.map((p,i)=>`<tr><td><strong>${i+1}. ${esc(p.name||p.email)}</strong>${p.name?`<small>${esc(p.email)}</small>`:""}<small>${esc(p.status||'Status unknown')}</small></td><td>${p.clicks}</td><td><details><summary>${p.links}</summary>${urls(p).map(url=>'<small>'+linkKind(url)+' · '+esc(url)+'</small>').join('')}</details></td><td>${esc(date(p.latest))}</td><td><button data-i="${i}" ${p.excluded?'disabled':''}>Contact</button></td></tr>`).join('');if(!ps.length)$('people').innerHTML='<tr><td colspan="5" class="weekly-empty">No matching recipients. Missing records cannot be listed; eligibility exclusions may also hide matches.</td></tr>';$('people').querySelectorAll('button').forEach(b=>b.onclick=()=>contact(c,ps[+b.dataset.i]))}
+ const pending=ps.filter(p=>mayContact(c,p));
+ $('exportPeople').disabled=!pending.length;
+ $('exportPeople').textContent='Export eligible pending ('+pending.length+')';
+ $('exportPeople').onclick=()=>verifyOutreach(c,pending,()=>downloadCSV('campaign-ranking',[['Campaign','Rank','Name','Email','Status','Clicks','Distinct links','Last click SGT','URLs'],...pending.map(p=>[c.title,ps.indexOf(p)+1,p.name,p.email,p.status||'Unknown',p.clicks,p.links,date(p.latest),urls(p).join(' ')])]));
+ $('filterSummary').textContent=(reportFilter?'Filter: '+reportFilter.label:'Top engaged recipients')+' · '+followWindow+'h window · '+checkpointLabel(c)+' · Showing '+ps.length+' recipients'+($('eligible').checked?' (eligibility exclusions applied)':'');$('clearFilter').hidden=!reportFilter;$('people').innerHTML=ps.map((p,i)=>`<tr><td><strong>${i+1}. ${esc(p.name||p.email)}</strong>${p.name?`<small>${esc(p.email)}</small>`:""}<small>${esc(p.status||'Status unknown')}</small></td><td>${p.clicks}</td><td><details><summary>${p.links}</summary>${urls(p).map(url=>'<small>'+linkKind(url)+' · '+esc(url)+'</small>').join('')}</details></td><td>${esc(date(p.latest))}</td><td><button data-i="${i}" ${mayContact(c,p)?'':'disabled'}>Contact</button></td></tr>`).join('');if(!ps.length)$('people').innerHTML='<tr><td colspan="5" class="weekly-empty">No matching recipients. Missing records cannot be listed; eligibility exclusions may also hide matches.</td></tr>';$('people').querySelectorAll('button').forEach(b=>b.onclick=()=>contact(c,ps[+b.dataset.i]))}
 function fillDraft(){
  const c=selectedCampaign(),t=data.templates[+$('draftTemplate').value]||{};
  const values={first_name:recipient.first_name?.trim()||'[Recipient name]',name:recipient.name?.trim()||recipient.first_name?.trim()||'[Recipient name]',campaign:c.title,email:recipient.email,link:recipient.events.find(e=>e.action==='click')?.url||'',date:date(c.sent)};
@@ -744,17 +909,23 @@ async function openReport(id,graphs=false,fromLog=false){
  fromSyncLog=fromLog;
  selected=id;reportFilter=null;chartView=graphs;followStatus='All';
  try{
+  const snapshot=fromLog?await api('data'):data;
+  const revision=snapshot.revisions?.[id];
+  if(selected!==id)return;
   const [[campaign],saved]=await Promise.all([api('batch?id='+encodeURIComponent(id)),api('outreach',{id})]);
   if(selected!==id)return;
   if(!campaign)throw Error('Campaign unavailable');
   if(fromLog){
+   if(snapshot.retry_ids?.includes(id))throw Error('Report is awaiting a successful refresh.');
    if(!campaign.audience_id)throw Error('Campaign has no saved audience. Check Settings.');
    if(Array.from($('audience').options).some(option=>option.value===campaign.audience_id)){
     if($('audience').value!==campaign.audience_id)clearReview();
     $('audience').value=campaign.audience_id;
    }
+   data.retry_ids=snapshot.retry_ids||[];
    $('syncMenu').open=false;
   }
+  if(revision)reportRevisions.set(campaign,revision);
   outreach=saved;fullCampaign=campaign;
   detail();
   $('detail').scrollIntoView({block:'start'});
@@ -814,6 +985,7 @@ function weekly(cs){
  picker.onchange()
 }
 $('weeklyCSV').onclick=()=>downloadCSV('weekly-clicks',[['Week','Rank','Name','Email','Mon','Tue','Wed','Thu','Fri','Clicks','Campaigns','Links','Days','Latest SGT'],...weeklyRows]);
+$('activityPanel').ontoggle=()=>{if(workspaceView==='analytics'&&!selected)render()};
 $('typePeriod').onchange=typeSummary;
 function typeSummary(){
  const monthly=$('typePeriod').value==='month';

@@ -451,7 +451,8 @@ def report(c):
         raise ValueError('reports: missing or mismatched report')
     if not instant(c.get('send_time')):
         warnings.append('campaigns: invalid send time')
-    if not isinstance(r.get('clicks'),dict) or not isinstance(r.get('opens'),dict):
+    clicks_total = r['clicks'].get('clicks_total') if isinstance(r.get('clicks'),dict) else None
+    if type(clicks_total) is not int or clicks_total < 0 or not isinstance(r.get('opens'),dict):
         warnings.append('reports: missing engagement totals')
     if len(activity) < r['emails_sent']:
         warnings.append('email-activity: fewer recipient records than sends')
@@ -510,7 +511,9 @@ def report(c):
             malformed += 1
         people.append({'email': email, 'name': names.get(key, p.get('full_name', '')), 'first_name': first_names.get(key, p.get('first_name', '')), 'last_name': last_names.get(key, p.get('last_name', '')), 'clicks': len(clicks), 'links': len({e['url'] for e in clicks if e.get('url')}), 'latest': max((e['timestamp'] for e in clicks if instant(e.get('timestamp'))), key=instant, default=''), 'events': events, 'country': locations.get(key,{}).get('country_code'), 'timezone': locations.get(key,{}).get('timezone'), 'status': statuses.get(key), 'excluded': statuses.get(key) not in (None,'subscribed') or not consent_known or key in unsub or hashlib.md5(key.encode()).hexdigest() in unsub_hashes or any(e.get('action') == 'bounce' for e in events)})
     check_stop()
-    if sum(p['clicks'] for p in people) < (r.get('clicks') or {}).get('clicks_total',0):
+    if len({p['email'].lower() for p in people}) != len(people):
+        raise ValueError('email-activity: duplicate recipient records. Retry this campaign.')
+    if type(clicks_total) is int and sum(p['clicks'] for p in people) < clicks_total:
         warnings.append('email-activity: clicks below report total')
     if unresolved: warnings.append(f'{len(unresolved)} recipient records without resolved email; retained separately, excluded from rankings.')
     if malformed: warnings.append(f'{malformed} recipient records with missing or malformed email-activity.')
@@ -627,9 +630,10 @@ def worklist(mode, selected, pending, labels, now=None):
             check_stop()
             recent[cid] = sent
             row = db.execute('SELECT card,partial FROM campaign_index WHERE id=?', (cid,)).fetchone()
-            if row and not row[1]:
-                card = json.loads(row[0]) if row[0] else {}
-                captures[cid] = instant(card.get('activity_started'))
+            # A checkpoint needs both the request start and a consistent save time.
+            card = json.loads(row[0]) if row and row[0] and not row[1] else {}
+            capture, saved = instant(card.get('activity_started')), instant(card.get('synced'))
+            captures[cid] = capture if capture and saved and sent <= capture <= saved <= now else None
 
     params = {'status': 'sent', 'sort_field': 'send_time', 'sort_dir': 'DESC'}
     start = None
@@ -668,7 +672,7 @@ def worklist(mode, selected, pending, labels, now=None):
         captured = captures.get(cid)
         if cid not in known and cid not in pending and sent and week_start <= sent <= now:
             return 0
-        if cid in captures and cid not in pending and sent:
+        if cid in recent and sent:
             for hours in (24, 168):
                 deadline = sent+dt.timedelta(hours=hours)
                 if deadline <= now and (not captured or captured < deadline):
@@ -699,12 +703,13 @@ def save_snapshot(item, pending, writer=None):
         row = db.execute('SELECT data FROM campaigns WHERE id=?',(cid,)).fetchone()
         old = json.loads(row[0]) if row else None
         warnings = item['warnings']
-        if old and not old.get('warnings'):
+        old_complete = old and not (old.get('warnings') or old.get('partial') or old.get('unresolved'))
+        if old_complete:
             old_urls = {link.get('url') for link in old.get('links',[])}
             new_urls = {link.get('url') for link in item['links']}
             if not old_urls <= new_urls or not coverage(old) <= coverage(item):
                 warnings.append('Recipient activity or link coverage decreased.')
-        if warnings and old and not old.get('warnings'):
+        if warnings and old_complete:
             warnings.append('Previous complete snapshot retained.')
         else:
             db.execute('INSERT INTO campaigns(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
@@ -1160,8 +1165,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path == '/api/data':
                 with connect() as db:
+                    # A successful refresh replaces the revision and clears its retry ID atomically.
+                    # Read both from one snapshot so a concurrent save cannot bless a stale card.
+                    db.execute('BEGIN')
                     revisions = dict(db.execute('SELECT id,revision FROM campaign_index ORDER BY sent DESC,id'))
-                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'retry_ids': setting('retry_ids', []), 'state': sync_status(), 'excluded_domains': setting('excluded_domains', []), 'preferences': setting('preferences', {}), 'audiences': setting('audiences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
+                    row = db.execute("SELECT data FROM settings WHERE name='retry_ids'").fetchone()
+                    retry_ids = json.loads(row[0]) if row else []
+                return self.reply({'campaign_ids': list(revisions), 'revisions': revisions, 'retry_ids': retry_ids, 'state': sync_status(), 'excluded_domains': setting('excluded_domains', []), 'preferences': setting('preferences', {}), 'audiences': setting('audiences', {}), 'templates': setting('templates', [{'name': 'Follow up', 'match': '', 'body': 'Hello {{first_name}},\n\nThank you for your interest in {{campaign}}. Please reply if you have any questions.'}]), 'connected': bool(KEY)})
             if self.path == '/api/status':
                 return self.reply({'state': sync_status(), 'connected': bool(KEY)})
             if self.path.startswith('/api/cards?'):

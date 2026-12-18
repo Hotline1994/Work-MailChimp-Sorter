@@ -1,5 +1,10 @@
 # Change history
 
+## 1.2.2 - tracking label 1.22
+
+- Replaced weekly bars with interactive line graphs, comparisons and suggested campaign checks. Link counts now use a dot plot.
+- Deferred weekly recipient data until requested and improved retry coverage and contact checks.
+
 ## 1.2.1 - tracking label 1.21
 
 - Prioritised new reports and outstanding follow-up windows, with bounded Week catch-up for known sends.

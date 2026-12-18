@@ -1,4 +1,4 @@
-# Campaign Insights 1.21 (v1.2.1)
+# Campaign Insights 1.22 (v1.2.2)
 
 Internal application for Windows. This local application reads Mailchimp Marketing API v3 reports. Python serves the browser interface on loopback and stores history in SQLite. It never sends email or changes audience records.
 
@@ -19,7 +19,15 @@ Internal application for Windows. This local application reads Mailchimp Marketi
 
 The database is `data/campaigns.sqlite3` beside the app or portable EXE. For older AppData installations, close the app and copy the complete database file set from the original application folder under `%LOCALAPPDATA%` into a new empty data folder. Never overwrite or merge databases. To roll back, reopen the separate pre-upgrade backup. Keep newer history separately.
 
-## Outreach settings in 1.21
+## Insights in 1.22
+
+Open Insights to compare weekly click and open rates from cached campaign summaries. Select a point to inspect the sends behind it. The two line graphs have independent scales. Weeks run left to right in Singapore time, with weekend sends grouped into Friday. Graphs use send dates even when the separate activity view filters by click date. Expand Click timing and weekly recipients to load activity. Click-date mode also needs recipient activity.
+
+Rates sum unique clickers or unique opens per send and divide by total deliveries. The same person can count once per send. Missing weeks leave gaps. Partial, pending retry and unusable records are omitted. The comparison uses the two latest consecutive closed weeks in the graph that fall fully inside the selected dates. A third week moving in the same direction is highlighted when each week has at least two sends. These are descriptive changes in lifetime rates. Different campaign ages, tracking coverage and campaign mix can explain a shift. Verify the suggested campaign before changing strategy.
+
+Campaign Contact and campaign-ranking exports require pending status, a saved subscribed status, a complete follow-up window and current local exclusions. The app rechecks local data before acting. Always verify current permission independently. Weekly and review exports remain analytical.
+
+## Outreach settings in 1.22
 
 Open Settings → Domain exclusions → Import CSV. Use a UTF-8 file up to 1 MB with a column named domain or one domain per line. Enter domains without URLs or email addresses. Import merges entries. Review and save to apply. Remove a line and save to unblock it. Keep this file private.
 
@@ -29,7 +37,7 @@ Homepage labels are estimates from URL paths, including root, home and common in
 
 Customize the subject and body in Email templates. The first matching campaign template wins, falling back to the first template. Set Outlook as the Windows default for MAILTO. Contact opens a prefilled new draft. Missing placeholders or long messages prompt for editing first. Verify the recipient and permission, send from Outlook, then mark Contacted manually.
 
-## Marketing and Operations in 1.21
+## Marketing and Operations in 1.22
 
 Calendar opens beside recent campaigns on desktop. Choose 24 hours or 7 days above the list to set the follow-up window. Complete means a successful report started collecting activity at or after the window closed. Older snapshots show a saved time only or a prompt to check coverage. Refresh due means the window has ended and the activity pull started too early. Retry any incomplete refresh even when the earlier snapshot is still visible. Expand Custom dates & measures for date ranges. Settings lets you assign separate Mailchimp lists to Internal and External. Verify suggested matches before use. Sync still downloads all lists. Insights contains campaign graphs and longer-term reports.
 
@@ -37,7 +45,7 @@ Select a campaign dot or Follow up. Choose the first 24 hours or seven days afte
 
 Top X applies before filtering statuses. Export pending CSV includes only pending contacts within that top X. Check subscription permissions before outreach. Contacted and Dismissed persist per campaign and email across both windows on this computer. Other PCs do not share these changes. Local data deletion removes them. Keep exported files private.
 
-## Review and sync in 1.21
+## Review and sync in 1.22
 
 The first launch builds a local cache of campaign totals. Subsequent launches reuse it. Open Sync → Database & speed to see the time from browser navigation to the first paint of the full campaign list, including local reads. This excludes Python startup and Mailchimp sync. Recipient activity loads on demand for rankings, click dates and analysis.
 
